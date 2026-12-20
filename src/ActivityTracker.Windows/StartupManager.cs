@@ -42,8 +42,8 @@ public static class StartupManager
             var assemblyPath = Assembly.GetEntryAssembly()?.Location;
             if (string.IsNullOrWhiteSpace(assemblyPath))
                 throw new InvalidOperationException("The application assembly path is unavailable.");
-            return $"\"{processPath}\" \"{assemblyPath}\"";
+            return $"\"{processPath}\" \"{assemblyPath}\" --background";
         }
-        return $"\"{processPath}\"";
+        return $"\"{processPath}\" --background";
     }
 }
