@@ -48,6 +48,8 @@
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#6EDDBB" Margin="0,0,8,0"/>
                     <TextBlock x:Name="StatusText" Text="Starting tracker…" Foreground="#B6C5E5" VerticalAlignment="Center" Margin="0,0,14,0"/>
                     <CheckBox x:Name="StoreWindowTitlesCheck" Content="Save window titles" Foreground="#B6C5E5" VerticalAlignment="Center" Margin="0,0,14,0" Click="StoreWindowTitlesCheck_Click"/>
+                    <Button Content="Export CSV" Click="ExportCsvButton_Click" Margin="0,0,8,0"/>
+                    <Button Content="Backup DB" Click="BackupDatabaseButton_Click" Margin="0,0,8,0"/>
                     <Button x:Name="PauseButton" Content="Pause tracking" Click="PauseButton_Click" IsEnabled="False"/>
                 </StackPanel>
             </DockPanel>
