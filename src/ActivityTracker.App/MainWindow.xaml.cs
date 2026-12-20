@@ -100,7 +100,7 @@ public partial class MainWindow : Window
             try { InitializeTrayIcon(); }
             catch (Exception ex) { StatusText.Text = $"Tracking (tray unavailable: {ex.Message})"; }
             PauseButton.IsEnabled = true;
-            StatusText.Text = "Tracking";
+            StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
             DatabaseStatusText.Text = $"Local database: {SqliteActivityStore.DefaultDatabasePath}";
             await RefreshSummaryAsync();
             UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
@@ -144,6 +144,7 @@ public partial class MainWindow : Window
                     }
                 }
                 UpdateCurrentWindow(rawWindow);
+                StatusText.Text = excluded ? "Excluded application" : "Tracking";
             }
             else if (!excluded && current != _lastWindow)
             {
@@ -489,7 +490,7 @@ public partial class MainWindow : Window
             }
             PauseButton.Content = "Pause tracking";
             if (_trayPauseItem is not null) _trayPauseItem.Text = "Pause tracking";
-            StatusText.Text = "Tracking";
+            StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(110, 221, 187));
             UpdateCurrentWindow(rawWindow);
         }
