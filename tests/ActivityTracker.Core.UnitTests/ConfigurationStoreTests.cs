@@ -113,22 +113,23 @@ public sealed class ConfigurationStoreTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            await using var store = new SqliteActivityStore(database);
-            await store.InitializeAsync();
-            var config = await store.LoadCategoryConfigurationAsync();
-            Assert.Empty(config.UserCategories);
-            var segments = await store.LoadSegmentsAsync(
-                new DateTime(2026, 12, 20, 7, 0, 0, DateTimeKind.Utc),
-                new DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc));
-            Assert.Single(segments);
-            Assert.Equal("editor", segments[0].ProcessName);
-            await store.SaveGoalsAsync([new ActivityGoal("Focus", "ActiveTime", "", 3600, "Daily")]);
-            Assert.Single(await store.LoadGoalsAsync());
+            await using (var store = new SqliteActivityStore(database))
+            {
+                await store.InitializeAsync();
+                var config = await store.LoadCategoryConfigurationAsync();
+                Assert.Empty(config.UserCategories);
+                var segments = await store.LoadSegmentsAsync(
+                    new DateTime(2026, 12, 20, 7, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc));
+                Assert.Single(segments);
+                Assert.Equal("editor", segments[0].ProcessName);
+                await store.SaveGoalsAsync([new ActivityGoal("Focus", "ActiveTime", "", 3600, "Daily")]);
+                Assert.Single(await store.LoadGoalsAsync());
+            }
         }
         finally
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
-
 }
