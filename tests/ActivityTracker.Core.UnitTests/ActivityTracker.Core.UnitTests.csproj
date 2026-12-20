@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ActivityTracker.Core\ActivityTracker.Core.csproj" />
+    <ProjectReference Include="..\..\src\ActivityTracker.Data\ActivityTracker.Data.csproj" />
   </ItemGroup>
 </Project>
