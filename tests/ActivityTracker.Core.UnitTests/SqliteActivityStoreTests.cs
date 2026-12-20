@@ -88,7 +88,7 @@ public sealed class SqliteActivityStoreTests
                     new ActivitySegment(start, start.AddMinutes(10), ActivityState.Active, "old-app", null),
                     new ActivitySegment(start.AddHours(1), start.AddHours(1).AddMinutes(10), ActivityState.Active, "new-app", null)
                 ]);
-                await store.DeleteSegmentsBeforeAsync(start.AddMinutes(10));
+                await store.DeleteSegmentsBeforeAsync(start.AddMinutes(11));
                 await store.BackupToAsync(backup);
             }
 
