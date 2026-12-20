@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private System.Windows.Forms.ToolStripMenuItem? _trayPauseItem;
     private WindowInfo? _lastWindow;
     private DateTime _lastSaveUtc;
+    private DateTime _selectedDate = DateTime.Today;
     private bool _storeWindowTitles;
     private bool _isPaused;
     private bool _isTicking;
@@ -34,6 +35,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SelectedDatePicker.SelectedDate = _selectedDate;
         DateText.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
         _timer.Tick += Timer_Tick;
         SourceInitialized += Window_SourceInitialized;
@@ -175,15 +177,48 @@ public partial class MainWindow : Window
 
     private async Task RefreshSummaryAsync()
     {
+        var day = _selectedDate.Date;
         var now = DateTime.Now;
-        var end = now.AddSeconds(1);
-        var segments = await _store.LoadSegmentsAsync(now.Date, end);
-        var summary = StatsCalculator.Compute(segments, now.Date, end, categorizer: new Categorizer());
+        var end = day == now.Date ? now.AddSeconds(1) : day.AddDays(1);
+        var segments = await _store.LoadSegmentsAsync(day, end);
+        var categorizer = new Categorizer();
+        var summary = StatsCalculator.Compute(segments, day, end, categorizer: categorizer);
+
+        DateText.Text = day.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
         ActiveTimeText.Text = FormatDuration(summary.Active);
         IdleTimeText.Text = FormatDuration(summary.Idle);
         TopAppText.Text = summary.TopApp ?? "—";
         SessionsText.Text = summary.Sessions.ToString();
         AverageSessionText.Text = $"Average {FormatDuration(summary.AverageSession)}";
+        CalendarActiveText.Text = FormatDuration(summary.Active);
+        CalendarIdleText.Text = FormatDuration(summary.Idle);
+        CalendarSessionsText.Text = summary.Sessions.ToString();
+        AnalyticsLockedText.Text = FormatDuration(summary.Locked);
+        AnalyticsSleepText.Text = FormatDuration(summary.Sleep);
+        AnalyticsAppsText.Text = summary.AppCount.ToString();
+        AnalyticsPeakText.Text = summary.PeakHour is int peakHour ? $"{peakHour:00}:00" : "—";
+
+        ApplicationsGrid.ItemsSource = summary.ByApp
+            .OrderByDescending(x => x.Value)
+            .Select(x => new
+            {
+                Application = x.Key,
+                Category = categorizer.Categorize(x.Key, null),
+                ActiveTime = FormatDuration(x.Value),
+                Share = summary.Active > TimeSpan.Zero ? $"{x.Value.TotalSeconds / summary.Active.TotalSeconds:P0}" : "0%"
+            }).ToList();
+
+        TimelineGrid.ItemsSource = segments
+            .OrderByDescending(x => x.Start)
+            .Select(x => new
+            {
+                Start = x.Start.ToString("HH:mm:ss"),
+                End = x.End.ToString("HH:mm:ss"),
+                State = x.State.ToString(),
+                Application = x.ProcessName ?? "—",
+                WindowTitle = string.IsNullOrWhiteSpace(x.Title) ? "—" : x.Title,
+                Duration = FormatDuration(x.Duration)
+            }).ToList();
 
         TopAppsPanel.Children.Clear();
         var topApps = summary.ByApp.OrderByDescending(x => x.Value).Take(6).ToArray();
@@ -294,6 +329,30 @@ public partial class MainWindow : Window
             column.Children.Add(label);
             HourlyChart.Children.Add(column);
         }
+    }
+
+    private async void SelectedDatePicker_SelectedDateChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SelectedDatePicker.SelectedDate is not DateTime selected) return;
+        _selectedDate = selected.Date;
+        DateText.Text = _selectedDate.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
+        if (_tracker is not null) await RefreshSummaryAsync();
+    }
+
+    private void Navigation_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || !int.TryParse(button.Tag?.ToString(), out var index)) return;
+        MainTabs.SelectedIndex = index;
+        PageTitleText.Text = index switch
+        {
+            0 => "Overview",
+            1 => "Applications",
+            2 => "Timeline",
+            3 => "Calendar",
+            4 => "Analytics",
+            5 => "Settings",
+            _ => "Activity Tracker"
+        };
     }
 
     private async Task SavePendingAsync()
@@ -435,14 +494,16 @@ public partial class MainWindow : Window
     {
         try
         {
+            var day = _selectedDate.Date;
             var now = DateTime.Now;
-            var segments = await _store.LoadSegmentsAsync(now.Date, now.AddSeconds(1));
-            var summary = StatsCalculator.Compute(segments, now.Date, now.AddSeconds(1), categorizer: new Categorizer());
+            var end = day == now.Date ? now.AddSeconds(1) : day.AddDays(1);
+            var segments = await _store.LoadSegmentsAsync(day, end);
+            var summary = StatsCalculator.Compute(segments, day, end, categorizer: new Categorizer());
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Export today's activity",
                 Filter = "CSV file (*.csv)|*.csv",
-                FileName = $"activity-{now:yyyy-MM-dd}.csv",
+                FileName = $"activity-{day:yyyy-MM-dd}.csv",
                 DefaultExt = ".csv",
                 AddExtension = true
             };
