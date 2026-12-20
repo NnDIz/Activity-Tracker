@@ -54,4 +54,52 @@ public sealed class SqliteActivityStoreTests
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Rejects_zero_or_negative_segments_instead_of_silently_dropping_them()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "ActivityTrackerTests", Guid.NewGuid().ToString("N"));
+        var at = DateTime.UtcNow;
+        try
+        {
+            await using var store = new SqliteActivityStore(Path.Combine(folder, "activity.db"));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.SaveSegmentsAsync([
+                new ActivitySegment(at, at, ActivityState.Active, "editor", null)
+            ]));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Creates_consistent_backup_and_applies_retention_cutoff()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "ActivityTrackerTests", Guid.NewGuid().ToString("N"));
+        var database = Path.Combine(folder, "activity.db");
+        var backup = Path.Combine(folder, "backup.db");
+        var start = DateTime.UtcNow.Date.AddHours(8);
+        try
+        {
+            await using (var store = new SqliteActivityStore(database))
+            {
+                await store.SaveSegmentsAsync([
+                    new ActivitySegment(start, start.AddMinutes(10), ActivityState.Active, "old-app", null),
+                    new ActivitySegment(start.AddHours(1), start.AddHours(1).AddMinutes(10), ActivityState.Active, "new-app", null)
+                ]);
+                await store.DeleteSegmentsBeforeAsync(start.AddMinutes(10));
+                await store.BackupToAsync(backup);
+            }
+
+            await using var restored = new SqliteActivityStore(backup);
+            var segments = await restored.LoadSegmentsAsync(start.AddDays(-1), start.AddDays(1));
+            Assert.Single(segments);
+            Assert.Equal("new-app", segments[0].ProcessName);
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
 }
