@@ -421,6 +421,53 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ExportCsvButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var now = DateTime.Now;
+            var segments = await _store.LoadSegmentsAsync(now.Date, now.AddSeconds(1));
+            var summary = StatsCalculator.Compute(segments, now.Date, now.AddSeconds(1), categorizer: new Categorizer());
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Export today's activity",
+                Filter = "CSV file (*.csv)|*.csv",
+                FileName = $"activity-{now:yyyy-MM-dd}.csv",
+                DefaultExt = ".csv",
+                AddExtension = true
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            CsvExporter.WriteFile(dialog.FileName, summary);
+            DatabaseStatusText.Text = $"CSV exported: {dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            DatabaseStatusText.Text = $"CSV export failed: {ex.Message}";
+        }
+    }
+
+    private async void BackupDatabaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Back up Activity Tracker database",
+                Filter = "SQLite database (*.db)|*.db",
+                FileName = $"activity-backup-{DateTime.Now:yyyy-MM-dd-HHmm}.db",
+                DefaultExt = ".db",
+                AddExtension = true
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            await _store.BackupToAsync(dialog.FileName);
+            DatabaseStatusText.Text = $"Database backup created: {dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            DatabaseStatusText.Text = $"Database backup failed: {ex.Message}";
+        }
+    }
+
     private void StartupCheck_Click(object sender, RoutedEventArgs e)
     {
         try
