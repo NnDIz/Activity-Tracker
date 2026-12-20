@@ -17,10 +17,10 @@
                     <Button Content="◈  Обзор" Tag="0" Click="Navigation_Click" HorizontalContentAlignment="Left" Background="#1B2945" BorderBrush="#536FC0" Margin="0,0,0,8"/>
                     <Button Content="▤  Приложения и сайты" Tag="1" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
                     <Button Content="⌘  Подробно" Tag="2" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
-                    <Button Content="◷  Хронология" Tag="2" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
-                    <Button Content="▦  Календарь" Tag="3" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
-                    <Button Content="⌁  Аналитика" Tag="4" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
-                    <Button Content="⚙  Настройки" Tag="5" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="◷  Хронология" Tag="3" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="▦  Календарь" Tag="4" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="⌁  Аналитика" Tag="5" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="⚙  Настройки" Tag="6" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom">
                     <Border Height="1" Background="#283653" Margin="0,0,0,14"/>

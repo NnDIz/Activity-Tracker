@@ -327,9 +327,15 @@ public partial class MainWindow : Window
             {
                 group.Key.Browser,
                 group.Key.PageTitle,
-                ActiveTime = FormatDuration(TimeSpan.FromSeconds(group.Sum(x => x.Duration.TotalSeconds)))
+                TotalSeconds = group.Sum(x => x.Duration.TotalSeconds)
             })
-            .OrderByDescending(x => x.ActiveTime, StringComparer.Ordinal)
+            .OrderByDescending(x => x.TotalSeconds)
+            .Select(x => new
+            {
+                x.Browser,
+                x.PageTitle,
+                ActiveTime = FormatDuration(TimeSpan.FromSeconds(x.TotalSeconds))
+            })
             .ToList();
         SitesGrid.ItemsSource = siteRows;
 
