@@ -6,8 +6,46 @@ using ActivityTracker.Core;
 namespace ActivityTracker.Windows;
 
 /// <summary>Безопасное чтение foreground-приложения и idle-интервала. Не перехватывает ввод.</summary>
+public sealed record RunningProcessInfo(string Name, int ProcessId, double MemoryMb, bool HasMainWindow, bool IsForeground);
+
 public static class WindowsActivityProbe
 {
+    public static IReadOnlyList<RunningProcessInfo> GetRunningProcesses()
+    {
+        EnsureWindows();
+        var foregroundHandle = GetForegroundWindow();
+        var foregroundPid = 0u;
+        if (foregroundHandle != IntPtr.Zero)
+            _ = GetWindowThreadProcessId(foregroundHandle, out foregroundPid);
+
+        var result = new List<RunningProcessInfo>();
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                try
+                {
+                    result.Add(new RunningProcessInfo(
+                        process.ProcessName,
+                        process.Id,
+                        process.WorkingSet64 / 1024d / 1024d,
+                        process.MainWindowHandle != IntPtr.Zero,
+                        (uint)process.Id == foregroundPid));
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
+                                           System.ComponentModel.Win32Exception or NotSupportedException)
+                {
+                    // Процесс мог завершиться или быть недоступен во время перечисления.
+                }
+            }
+        }
+
+        return result.OrderByDescending(x => x.IsForeground)
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.ProcessId)
+            .ToArray();
+    }
+
     public static WindowInfo? GetForegroundWindowInfo()
     {
         EnsureWindows();

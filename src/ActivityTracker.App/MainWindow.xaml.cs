@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private System.Windows.Forms.ToolStripMenuItem? _trayPauseItem;
     private WindowInfo? _lastWindow;
     private DateTime _lastSaveUtc;
+    private DateTime _lastProcessRefreshUtc = DateTime.MinValue;
     private DateTime _selectedDate = DateTime.Today;
     private bool _storeWindowTitles;
     private readonly HashSet<string> _excludedProcesses = new(StringComparer.OrdinalIgnoreCase);
@@ -89,7 +90,7 @@ public partial class MainWindow : Window
             try
             {
                 StartupCheck.IsChecked = StartupManager.IsEnabled;
-                StartupStatusText.Text = StartupCheck.IsChecked == true ? "Starts automatically after sign-in." : "Startup is disabled.";
+                StartupStatusText.Text = StartupCheck.IsChecked == true ? "Запускается при входе в Windows." : "Автозапуск выключен.";
             }
             catch (Exception ex)
             {
@@ -110,8 +111,10 @@ public partial class MainWindow : Window
             catch (Exception ex) { StatusText.Text = $"Tracking (tray unavailable: {ex.Message})"; }
             PauseButton.IsEnabled = true;
             StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
-            DatabaseStatusText.Text = $"Local database: {SqliteActivityStore.DefaultDatabasePath}";
+            DatabaseStatusText.Text = $"Локальная база данных: {SqliteActivityStore.DefaultDatabasePath}";
             await RefreshSummaryAsync();
+            await RefreshRunningProcessesAsync();
+            _lastProcessRefreshUtc = _clock.UtcNow;
             UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
             if (_trayIcon is not null && Environment.GetCommandLineArgs().Contains("--background", StringComparer.OrdinalIgnoreCase))
                 Hide();
@@ -119,8 +122,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(255, 112, 112));
-            StatusText.Text = "Tracker unavailable";
-            DatabaseStatusText.Text = $"Startup error: {ex.Message}";
+            StatusText.Text = "Трекер недоступен";
+            DatabaseStatusText.Text = $"Ошибка запуска: {ex.Message}";
             PauseButton.IsEnabled = false;
         }
     }
@@ -132,6 +135,11 @@ public partial class MainWindow : Window
         try
         {
             var now = _clock.UtcNow;
+            if (now - _lastProcessRefreshUtc >= TimeSpan.FromSeconds(10))
+            {
+                await RefreshRunningProcessesAsync();
+                _lastProcessRefreshUtc = now;
+            }
             var rawWindow = WindowsActivityProbe.GetForegroundWindowInfo();
             var excluded = IsExcluded(rawWindow);
             var current = ApplyPrivacy(rawWindow);
@@ -172,10 +180,24 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Saving issue";
+            StatusText.Text = "Ошибка сохранения";
             DatabaseStatusText.Text = ex.Message;
         }
         finally { _isTicking = false; }
+    }
+
+    private async Task RefreshRunningProcessesAsync()
+    {
+        var processes = await Task.Run(WindowsActivityProbe.GetRunningProcesses);
+        RunningProcessesGrid.ItemsSource = processes.Select(process => new
+        {
+            process.Name,
+            process.ProcessId,
+            Memory = $"{process.MemoryMb:0} МБ",
+            Window = process.HasMainWindow ? "Есть" : "Нет",
+            Foreground = process.IsForeground ? "Да" : "—"
+        }).ToList();
+        RunningProcessesCountText.Text = $"Найдено процессов: {processes.Count}";
     }
 
     private bool IsExcluded(WindowInfo? window) =>
@@ -191,7 +213,7 @@ public partial class MainWindow : Window
     {
         if (_tracker is null || _isPaused || _isClosing) return;
         _tracker.Locked(atUtc);
-        StatusText.Text = "Windows session locked";
+        StatusText.Text = "Сеанс Windows заблокирован";
         _ = SavePendingSafelyAsync();
     }
 
@@ -215,7 +237,7 @@ public partial class MainWindow : Window
     {
         if (_tracker is null || _isPaused || _isClosing) return;
         _tracker.Suspending(atUtc);
-        StatusText.Text = "Computer sleeping";
+        StatusText.Text = "Компьютер переходит в сон";
         _ = SavePendingSafelyAsync();
     }
 
@@ -240,7 +262,7 @@ public partial class MainWindow : Window
         try { await SavePendingAsync(); }
         catch (Exception ex)
         {
-            StatusText.Text = "Saving issue";
+            StatusText.Text = "Ошибка сохранения";
             DatabaseStatusText.Text = ex.Message;
         }
     }
@@ -260,7 +282,7 @@ public partial class MainWindow : Window
         IdleTimeText.Text = FormatDuration(summary.Idle);
         TopAppText.Text = summary.TopApp ?? "—";
         SessionsText.Text = summary.Sessions.ToString();
-        AverageSessionText.Text = $"Average {FormatDuration(summary.AverageSession)}";
+        AverageSessionText.Text = $"Средняя: {FormatDuration(summary.AverageSession)}";
         CalendarActiveText.Text = FormatDuration(summary.Active);
         CalendarIdleText.Text = FormatDuration(summary.Idle);
         CalendarSessionsText.Text = summary.Sessions.ToString();
@@ -298,7 +320,7 @@ public partial class MainWindow : Window
         {
             TopAppsPanel.Children.Add(new TextBlock
             {
-                Text = "No application data yet",
+                Text = "Пока нет данных о приложениях",
                 Foreground = new SolidColorBrush(Color.FromRgb(154, 168, 199)),
                 FontSize = 12
             });
@@ -457,11 +479,11 @@ public partial class MainWindow : Window
             _categorizer = new Categorizer(_categoryConfiguration.Rules, _categoryConfiguration.ManualCategories);
             PopulateCategoryEditors();
             await RefreshSummaryAsync();
-            CategoriesStatusText.Text = "Categories and rules saved successfully.";
+            CategoriesStatusText.Text = "Категории и правила сохранены.";
         }
         catch (Exception ex)
         {
-            CategoriesStatusText.Text = $"Could not save categories: {ex.Message}";
+            CategoriesStatusText.Text = $"Не удалось сохранить категории: {ex.Message}";
         }
     }
 
@@ -473,22 +495,22 @@ public partial class MainWindow : Window
             var metric = (GoalMetricCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "ActiveTime";
             var period = (GoalPeriodCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Daily";
             var targetName = GoalTargetNameText.Text.Trim();
-            if (string.IsNullOrWhiteSpace(name)) throw new FormatException("Enter a goal name.");
+            if (string.IsNullOrWhiteSpace(name)) throw new FormatException("Введите название цели.");
             if (!long.TryParse(GoalMinutesText.Text, out var minutes) || minutes <= 0 || minutes > 525600)
-                throw new FormatException("Target minutes must be between 1 and 525600.");
+                throw new FormatException("Цель должна быть от 1 до 525600 минут.");
             if (metric != "ActiveTime" && string.IsNullOrWhiteSpace(targetName))
-                throw new FormatException("Enter the application or category to track.");
+                throw new FormatException("Укажите приложение или категорию для отслеживания.");
             _goals.Add(new ActivityGoal(name, metric, targetName, checked(minutes * 60), period));
             await _store.SaveGoalsAsync(_goals);
             GoalNameText.Clear();
             GoalTargetNameText.Clear();
             GoalMinutesText.Clear();
-            GoalsStatusText.Text = "Goal saved.";
+            GoalsStatusText.Text = "Цель сохранена.";
             await RefreshSummaryAsync();
         }
         catch (Exception ex)
         {
-            GoalsStatusText.Text = $"Could not save goal: {ex.Message}";
+            GoalsStatusText.Text = $"Не удалось сохранить цель: {ex.Message}";
         }
     }
 
@@ -499,7 +521,7 @@ public partial class MainWindow : Window
         {
             GoalsPanel.Children.Add(new TextBlock
             {
-                Text = "No goals yet. Add one below to track your progress.",
+                Text = "Целей пока нет. Добавьте цель ниже, чтобы отслеживать прогресс.",
                 Foreground = new SolidColorBrush(Color.FromRgb(154, 168, 199)),
                 FontSize = 12
             });
@@ -564,13 +586,13 @@ public partial class MainWindow : Window
         MainTabs.SelectedIndex = index;
         PageTitleText.Text = index switch
         {
-            0 => "Overview",
-            1 => "Applications",
-            2 => "Timeline",
-            3 => "Calendar",
-            4 => "Analytics",
-            5 => "Settings",
-            _ => "Activity Tracker"
+            0 => "Обзор",
+            1 => "Приложения",
+            2 => "Хронология",
+            3 => "Календарь",
+            4 => "Аналитика",
+            5 => "Настройки",
+            _ => "Трекер активности"
         };
     }
 
@@ -591,12 +613,12 @@ public partial class MainWindow : Window
     {
         if (window is not null && _excludedProcesses.Contains(Categorizer.Normalize(window.ProcessName)))
         {
-            CurrentAppText.Text = "Excluded application";
-            CurrentTitleText.Text = "This process is excluded by your privacy rules.";
+            CurrentAppText.Text = "Приложение исключено";
+            CurrentTitleText.Text = "Это приложение исключено в настройках конфиденциальности.";
             return;
         }
-        CurrentAppText.Text = window?.ProcessName ?? "No foreground application";
-        CurrentTitleText.Text = string.IsNullOrWhiteSpace(window?.Title) ? "Window title is not displayed" : window.Title;
+        CurrentAppText.Text = window?.ProcessName ?? "Нет активного окна";
+        CurrentTitleText.Text = string.IsNullOrWhiteSpace(window?.Title) ? "Название окна не отображается" : window.Title;
     }
 
     private async void StoreWindowTitlesCheck_Click(object sender, RoutedEventArgs e)
@@ -610,12 +632,12 @@ public partial class MainWindow : Window
             _tracker?.ForegroundChanged(_lastWindow, _clock.UtcNow);
             UpdateCurrentWindow(raw);
             PrivacyStatusText.Text = _storeWindowTitles
-                ? "Window titles will be stored locally."
-                : "Window titles are not stored.";
+                ? "Названия окон будут сохраняться локально."
+                : "Названия окон не сохраняются.";
         }
         catch (Exception ex)
         {
-            PrivacyStatusText.Text = $"Could not save setting: {ex.Message}";
+            PrivacyStatusText.Text = $"Не удалось сохранить настройку: {ex.Message}";
         }
     }
 
@@ -628,9 +650,9 @@ public partial class MainWindow : Window
             if (!_tracker.IsPaused) _tracker.Pause(now);
             await SavePendingAsync();
             _isPaused = true;
-            PauseButton.Content = "Resume tracking";
-            if (_trayPauseItem is not null) _trayPauseItem.Text = "Resume tracking";
-            StatusText.Text = "Paused";
+            PauseButton.Content = "Продолжить";
+            if (_trayPauseItem is not null) _trayPauseItem.Text = "Продолжить";
+            StatusText.Text = "Приостановлено";
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(255, 190, 92));
         }
         else
@@ -644,8 +666,8 @@ public partial class MainWindow : Window
                 if (_tracker.IsPaused) _tracker.ResumeTracking(now);
                 _tracker.ForegroundChanged(_lastWindow, now);
             }
-            PauseButton.Content = "Pause tracking";
-            if (_trayPauseItem is not null) _trayPauseItem.Text = "Pause tracking";
+            PauseButton.Content = "Пауза";
+            if (_trayPauseItem is not null) _trayPauseItem.Text = "Пауза";
             StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(110, 221, 187));
             UpdateCurrentWindow(rawWindow);
@@ -662,7 +684,7 @@ public partial class MainWindow : Window
             return;
         }
         Hide();
-        _trayIcon.ShowBalloonTip(1800, "Activity Tracker", "Tracking continues in the system tray.", System.Windows.Forms.ToolTipIcon.Info);
+        _trayIcon.ShowBalloonTip(1800, "Трекер активности", "Запись активности продолжается в системном трее.", System.Windows.Forms.ToolTipIcon.Info);
     }
 
     private void InitializeTrayIcon()
@@ -670,16 +692,16 @@ public partial class MainWindow : Window
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
             Icon = System.Drawing.SystemIcons.Application,
-            Text = "Activity Tracker",
+            Text = "Трекер активности",
             Visible = true
         };
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Open Activity Tracker", null, (_, _) => ShowFromTray());
+        menu.Items.Add("Открыть трекер активности", null, (_, _) => ShowFromTray());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        _trayPauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause tracking");
+        _trayPauseItem = new System.Windows.Forms.ToolStripMenuItem("Пауза");
         _trayPauseItem.Click += (_, _) => PauseButton_Click(this, new RoutedEventArgs());
         menu.Items.Add(_trayPauseItem);
-        menu.Items.Add("Exit", null, (_, _) => _ = ExitApplicationAsync());
+        menu.Items.Add("Выход", null, (_, _) => _ = ExitApplicationAsync());
         _trayIcon.ContextMenuStrip = menu;
         _trayIcon.DoubleClick += (_, _) => ShowFromTray();
     }
@@ -715,7 +737,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _isClosing = false;
-            StatusText.Text = "Exit/save issue";
+            StatusText.Text = "Ошибка при выходе";
             DatabaseStatusText.Text = ex.Message;
         }
     }
@@ -740,11 +762,11 @@ public partial class MainWindow : Window
             };
             if (dialog.ShowDialog(this) != true) return;
             CsvExporter.WriteFile(dialog.FileName, summary);
-            DatabaseStatusText.Text = $"CSV exported: {dialog.FileName}";
+            DatabaseStatusText.Text = $"CSV-файл сохранён: {dialog.FileName}";
         }
         catch (Exception ex)
         {
-            DatabaseStatusText.Text = $"CSV export failed: {ex.Message}";
+            DatabaseStatusText.Text = $"Ошибка экспорта CSV: {ex.Message}";
         }
     }
 
@@ -762,11 +784,11 @@ public partial class MainWindow : Window
             };
             if (dialog.ShowDialog(this) != true) return;
             await _store.BackupToAsync(dialog.FileName);
-            DatabaseStatusText.Text = $"Database backup created: {dialog.FileName}";
+            DatabaseStatusText.Text = $"Резервная копия создана: {dialog.FileName}";
         }
         catch (Exception ex)
         {
-            DatabaseStatusText.Text = $"Database backup failed: {ex.Message}";
+            DatabaseStatusText.Text = $"Ошибка резервного копирования: {ex.Message}";
         }
     }
 
@@ -803,7 +825,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ExcludedProcessesStatusText.Text = $"Could not save exclusions: {ex.Message}";
+            ExcludedProcessesStatusText.Text = $"Не удалось сохранить исключения: {ex.Message}";
         }
     }
 
@@ -813,8 +835,8 @@ public partial class MainWindow : Window
         {
             StartupManager.SetEnabled(StartupCheck.IsChecked == true);
             StartupStatusText.Text = StartupCheck.IsChecked == true
-                ? "Starts automatically after sign-in."
-                : "Startup is disabled.";
+                ? "Запускается при входе в Windows."
+                : "Автозапуск выключен.";
         }
         catch (Exception ex)
         {
