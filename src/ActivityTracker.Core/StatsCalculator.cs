@@ -14,11 +14,11 @@ public static class StatsCalculator
         StatsOptions? options = null, Categorizer? categorizer = null)
     {
         options ??= new StatsOptions();
-        var list = Clip(segments, from, to, options).OrderBy(s => s.Start).ToList();
+        var list = Clip(segments, from, to, options);
 
         TimeSpan active = default, idle = default, locked = default, sleep = default;
         var byApp = new Dictionary<string, TimeSpan>(StringComparer.OrdinalIgnoreCase);
-        var byCat = new Dictionary<string, TimeSpan>();
+        var byCat = new Dictionary<string, TimeSpan>(StringComparer.Ordinal);
         var byHour = new TimeSpan[24];
         var sessions = new List<TimeSpan>();
 
@@ -64,7 +64,6 @@ public static class StatsCalculator
             byApp.Count, sessions.Count, top?.Key, top?.Value ?? TimeSpan.Zero, peak, avg, byApp, byCat, byHour);
     }
 
-    /// <summary>Тепловая карта: [день недели (0 = воскресенье), час] → активное время.</summary>
     public static TimeSpan[,] Heatmap(IEnumerable<ActivitySegment> segments, DateTime from, DateTime to, StatsOptions? options = null)
     {
         var map = new TimeSpan[7, 24];
@@ -73,20 +72,32 @@ public static class StatsCalculator
         return map;
     }
 
-    /// <summary>Изменение в процентах относительно прошлого периода; null, если сравнивать не с чем.</summary>
     public static double? PercentChange(TimeSpan current, TimeSpan previous) =>
         previous <= TimeSpan.Zero ? null : (current - previous).TotalSeconds / previous.TotalSeconds * 100.0;
 
-    private static IEnumerable<ActivitySegment> Clip(IEnumerable<ActivitySegment> segments, DateTime from, DateTime to, StatsOptions o)
+    private static List<ActivitySegment> Clip(IEnumerable<ActivitySegment> segments, DateTime from, DateTime to, StatsOptions options)
     {
+        ArgumentNullException.ThrowIfNull(segments);
+        if (to < from) throw new ArgumentException("Конец периода не может быть раньше начала.", nameof(to));
+
+        var result = new List<ActivitySegment>();
         foreach (var s in segments)
         {
-            if (s.State == ActivityState.Active && s.ProcessName != null && o.ExcludedProcesses != null &&
-                o.ExcludedProcesses.Contains(s.ProcessName, StringComparer.OrdinalIgnoreCase)) continue;
-            var st = s.Start < from ? from : s.Start;
-            var en = s.End > to ? to : s.End;
-            if (en > st) yield return s with { Start = st, End = en };
+            if (s is null) throw new ArgumentException("Список содержит пустой сегмент.", nameof(segments));
+            if (s.End < s.Start) throw new ArgumentException("Сегмент имеет отрицательную длительность.", nameof(segments));
+            if (s.End == s.Start) continue;
+            if (s.State == ActivityState.Active && s.ProcessName != null && options.ExcludedProcesses != null &&
+                options.ExcludedProcesses.Contains(s.ProcessName, StringComparer.OrdinalIgnoreCase)) continue;
+            var start = s.Start < from ? from : s.Start;
+            var end = s.End > to ? to : s.End;
+            if (end > start) result.Add(s with { Start = start, End = end });
         }
+
+        result.Sort((a, b) => a.Start.CompareTo(b.Start));
+        for (int i = 1; i < result.Count; i++)
+            if (result[i].Start < result[i - 1].End)
+                throw new ArgumentException("Сегменты активности пересекаются; статистика не может безопасно суммировать такие данные.", nameof(segments));
+        return result;
     }
 
     private static void ForEachHourPiece(DateTime start, DateTime end, Action<DateTime, DateTime> piece)
