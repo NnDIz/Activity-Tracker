@@ -45,6 +45,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#6EDDBB" Margin="0,0,8,0"/>
                     <TextBlock x:Name="StatusText" Text="Starting tracker…" Foreground="#B6C5E5" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <CheckBox x:Name="StoreWindowTitlesCheck" Content="Save window titles" Foreground="#B6C5E5" VerticalAlignment="Center" Margin="0,0,14,0" Click="StoreWindowTitlesCheck_Click"/>
                     <Button x:Name="PauseButton" Content="Pause tracking" Click="PauseButton_Click" IsEnabled="False"/>
                 </StackPanel>
             </DockPanel>
@@ -73,6 +74,7 @@
                         <TextBlock Text="ACTIVITY OVERVIEW" FontSize="15" FontWeight="SemiBold"/>
                         <TextBlock Text="The capture engine and local database are connected. Detailed timeline, category rules, charts and reports are being built on top of this data foundation." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" FontSize="12"/>
                         <TextBlock x:Name="DatabaseStatusText" Text="Database: initializing…" Foreground="#6EDDBB" FontSize="11" Margin="0,18,0,0"/>
+                        <TextBlock x:Name="PrivacyStatusText" Text="Window titles are not stored." Foreground="#9AA8C7" FontSize="11" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>
