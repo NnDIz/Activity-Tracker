@@ -49,7 +49,7 @@
                     <Button x:Name="PauseButton" Content="Pause tracking" Click="PauseButton_Click" IsEnabled="False"/>
                 </StackPanel>
             </DockPanel>
-            <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,18">
+            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,18">
                 <Border Background="{StaticResource PanelBrush}" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,12,0">
                     <StackPanel><TextBlock Text="ACTIVE TIME" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="ActiveTimeText" Text="—" FontSize="29" FontWeight="Bold" Margin="0,12,0,3"/><TextBlock Text="Time spent at the computer" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
                 </Border>
@@ -58,6 +58,9 @@
                 </Border>
                 <Border Background="{StaticResource PanelBrush}" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18">
                     <StackPanel><TextBlock Text="TOP APPLICATION" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="TopAppText" Text="—" FontSize="23" FontWeight="Bold" Margin="0,12,0,3" TextTrimming="CharacterEllipsis"/><TextBlock Text="By active time today" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
+                </Border>
+                <Border Background="{StaticResource PanelBrush}" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18">
+                    <StackPanel><TextBlock Text="SESSIONS" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="SessionsText" Text="—" FontSize="29" FontWeight="Bold" Margin="0,12,0,3"/><TextBlock x:Name="AverageSessionText" Text="Average —" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
                 </Border>
             </UniformGrid>
             <Grid Grid.Row="2">
@@ -71,8 +74,12 @@
                 </Border>
                 <Border Grid.Row="1" Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18">
                     <StackPanel>
-                        <TextBlock Text="ACTIVITY OVERVIEW" FontSize="15" FontWeight="SemiBold"/>
-                        <TextBlock Text="The capture engine and local database are connected. Detailed timeline, category rules, charts and reports are being built on top of this data foundation." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" FontSize="12"/>
+                        <TextBlock Text="TOP APPLICATIONS" FontSize="14" FontWeight="SemiBold"/>
+                        <StackPanel x:Name="TopAppsPanel" Margin="0,10,0,16"/>
+                        <Border Height="1" Background="#283653" Margin="0,0,0,14"/>
+                        <TextBlock Text="ACTIVITY BY HOUR" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock Text="Active computer time across the day" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,8"/>
+                        <UniformGrid x:Name="HourlyChart" Columns="24" Rows="1" Height="105"/>
                         <TextBlock x:Name="DatabaseStatusText" Text="Database: initializing…" Foreground="#6EDDBB" FontSize="11" Margin="0,18,0,0"/>
                         <TextBlock x:Name="PrivacyStatusText" Text="Window titles are not stored." Foreground="#9AA8C7" FontSize="11" Margin="0,8,0,0"/>
                     </StackPanel>
