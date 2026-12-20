@@ -1,6 +1,7 @@
 using ActivityTracker.Core;
 using ActivityTracker.Data;
 using Xunit;
+using Microsoft.Data.Sqlite;
 
 namespace ActivityTracker.Core.UnitTests;
 
@@ -76,4 +77,58 @@ public sealed class ConfigurationStoreTests
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
+    [Fact]
+    public async Task Migrates_existing_version_one_database_without_losing_activity()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "ActivityTrackerTests", Guid.NewGuid().ToString("N"));
+        var database = Path.Combine(folder, "activity.db");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = database,
+                Mode = SqliteOpenMode.ReadWriteCreate
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE ActivitySegments (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        StartUtc TEXT NOT NULL,
+                        EndUtc TEXT NOT NULL,
+                        State INTEGER NOT NULL CHECK (State BETWEEN 0 AND 3),
+                        ProcessName TEXT NULL,
+                        WindowTitle TEXT NULL,
+                        CHECK (EndUtc > StartUtc)
+                    );
+                    CREATE INDEX IX_ActivitySegments_StartUtc ON ActivitySegments(StartUtc);
+                    CREATE INDEX IX_ActivitySegments_EndUtc ON ActivitySegments(EndUtc);
+                    CREATE TABLE AppSettings (Key TEXT PRIMARY KEY, Value TEXT NOT NULL, UpdatedUtc TEXT NOT NULL);
+                    INSERT INTO ActivitySegments(StartUtc, EndUtc, State, ProcessName, WindowTitle)
+                    VALUES ('2026-12-20T08:00:00.0000000Z', '2026-12-20T08:30:00.0000000Z', 0, 'editor', NULL);
+                    PRAGMA user_version=1;
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await using var store = new SqliteActivityStore(database);
+            await store.InitializeAsync();
+            var config = await store.LoadCategoryConfigurationAsync();
+            Assert.Empty(config.UserCategories);
+            var segments = await store.LoadSegmentsAsync(
+                new DateTime(2026, 12, 20, 7, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc));
+            Assert.Single(segments);
+            Assert.Equal("editor", segments[0].ProcessName);
+            await store.SaveGoalsAsync([new ActivityGoal("Focus", "ActiveTime", "", 3600, "Daily")]);
+            Assert.Single(await store.LoadGoalsAsync());
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
 }

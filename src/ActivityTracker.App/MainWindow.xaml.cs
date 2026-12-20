@@ -729,7 +729,7 @@ public partial class MainWindow : Window
             var end = day == now.Date ? now.AddSeconds(1) : day.AddDays(1);
             var segments = await _store.LoadSegmentsAsync(day, end);
             var summary = StatsCalculator.Compute(segments, day, end,
-                options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: new Categorizer());
+                options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: _categorizer);
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Export today's activity",
