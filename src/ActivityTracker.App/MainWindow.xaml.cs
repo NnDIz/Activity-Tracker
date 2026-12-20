@@ -78,6 +78,8 @@ public partial class MainWindow : Window
             DatabaseStatusText.Text = $"Local database: {SqliteActivityStore.DefaultDatabasePath}";
             await RefreshSummaryAsync();
             UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
+            if (_trayIcon is not null && Environment.GetCommandLineArgs().Contains("--background", StringComparer.OrdinalIgnoreCase))
+                Hide();
         }
         catch (Exception ex)
         {
