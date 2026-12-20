@@ -7,6 +7,7 @@ using System.Text.Json;
 using Color = System.Windows.Media.Color;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ProgressBar = System.Windows.Controls.ProgressBar;
+using Button = System.Windows.Controls.Button;
 using ActivityTracker.Core;
 using ActivityTracker.Data;
 using ActivityTracker.Windows;
