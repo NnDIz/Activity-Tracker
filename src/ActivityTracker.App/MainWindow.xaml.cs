@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Interop;
 using System.Text.Json;
+using System.Globalization;
 using Color = System.Windows.Media.Color;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ProgressBar = System.Windows.Controls.ProgressBar;
@@ -44,7 +45,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SelectedDatePicker.SelectedDate = _selectedDate;
-        DateText.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
+        DateText.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU")).ToUpperInvariant();
         _timer.Tick += Timer_Tick;
         SourceInitialized += Window_SourceInitialized;
     }
@@ -75,7 +76,7 @@ public partial class MainWindow : Window
                 }
                 catch (JsonException)
                 {
-                    ExcludedProcessesStatusText.Text = "Saved exclusions could not be read.";
+                    ExcludedProcessesStatusText.Text = "Не удалось прочитать сохранённый список исключений.";
                 }
             }
             ExcludedProcessesText.Text = string.Join(Environment.NewLine, _excludedProcesses.OrderBy(x => x));
@@ -95,7 +96,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 StartupCheck.IsChecked = false;
-                StartupStatusText.Text = $"Startup setting unavailable: {ex.Message}";
+                StartupStatusText.Text = $"Не удалось прочитать настройку автозапуска: {ex.Message}";
             }
 
             _tracker = new SessionTracker(TimeSpan.FromMinutes(5), segment => _pending.Add(segment));
@@ -108,7 +109,7 @@ public partial class MainWindow : Window
             _lastSaveUtc = now;
             _timer.Start();
             try { InitializeTrayIcon(); }
-            catch (Exception ex) { StatusText.Text = $"Tracking (tray unavailable: {ex.Message})"; }
+            catch (Exception ex) { StatusText.Text = $"Запись активна (системный трей недоступен: {ex.Message})"; }
             PauseButton.IsEnabled = true;
             StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
             DatabaseStatusText.Text = $"Локальная база данных: {SqliteActivityStore.DefaultDatabasePath}";
@@ -277,7 +278,7 @@ public partial class MainWindow : Window
         var summary = StatsCalculator.Compute(segments, day, end,
             options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: categorizer);
 
-        DateText.Text = day.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
+        DateText.Text = day.ToString("dddd, dd MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU")).ToUpperInvariant();
         ActiveTimeText.Text = FormatDuration(summary.Active);
         IdleTimeText.Text = FormatDuration(summary.Idle);
         TopAppText.Text = summary.TopApp ?? "—";
@@ -430,7 +431,7 @@ public partial class MainWindow : Window
     {
         if (SelectedDatePicker.SelectedDate is not DateTime selected) return;
         _selectedDate = selected.Date;
-        DateText.Text = _selectedDate.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
+        DateText.Text = _selectedDate.ToString("dddd, dd MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU")).ToUpperInvariant();
         if (_tracker is not null) await RefreshSummaryAsync();
     }
 
@@ -492,8 +493,8 @@ public partial class MainWindow : Window
         try
         {
             var name = GoalNameText.Text.Trim();
-            var metric = (GoalMetricCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "ActiveTime";
-            var period = (GoalPeriodCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Daily";
+            var metric = (GoalMetricCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "ActiveTime";
+            var period = (GoalPeriodCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Daily";
             var targetName = GoalTargetNameText.Text.Trim();
             if (string.IsNullOrWhiteSpace(name)) throw new FormatException("Введите название цели.");
             if (!long.TryParse(GoalMinutesText.Text, out var minutes) || minutes <= 0 || minutes > 525600)
@@ -754,7 +755,7 @@ public partial class MainWindow : Window
                 options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: _categorizer);
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Export today's activity",
+                Title = "Экспорт активности за день",
                 Filter = "CSV file (*.csv)|*.csv",
                 FileName = $"activity-{day:yyyy-MM-dd}.csv",
                 DefaultExt = ".csv",
@@ -776,7 +777,7 @@ public partial class MainWindow : Window
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Back up Activity Tracker database",
+                Title = "Резервная копия базы трекера активности",
                 Filter = "SQLite database (*.db)|*.db",
                 FileName = $"activity-backup-{DateTime.Now:yyyy-MM-dd-HHmm}.db",
                 DefaultExt = ".db",
