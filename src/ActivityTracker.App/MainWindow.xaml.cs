@@ -292,7 +292,7 @@ public partial class MainWindow : Window
         AnalyticsAppsText.Text = summary.AppCount.ToString();
         AnalyticsPeakText.Text = summary.PeakHour is int peakHour ? $"{peakHour:00}:00" : "—";
 
-        ApplicationsGrid.ItemsSource = summary.ByApp
+        var applicationRows = summary.ByApp
             .OrderByDescending(x => x.Value)
             .Select(x => new
             {
@@ -301,6 +301,37 @@ public partial class MainWindow : Window
                 ActiveTime = FormatDuration(x.Value),
                 Share = summary.Active > TimeSpan.Zero ? $"{x.Value.TotalSeconds / summary.Active.TotalSeconds:P0}" : "0%"
             }).ToList();
+        ApplicationsGrid.ItemsSource = applicationRows;
+        DetailedAnalyticsGrid.ItemsSource = applicationRows;
+
+        var categoryRows = summary.ByCategory
+            .OrderByDescending(x => x.Value)
+            .Select(x => new
+            {
+                Category = x.Key,
+                ActiveTime = FormatDuration(x.Value),
+                Share = summary.Active > TimeSpan.Zero ? $"{x.Value.TotalSeconds / summary.Active.TotalSeconds:P0}" : "0%"
+            }).ToList();
+        DetailedCategoriesGrid.ItemsSource = categoryRows;
+
+        var browserProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "zen", "browser" };
+        var siteRows = segments
+            .Where(x => x.State == ActivityState.Active
+                && !string.IsNullOrWhiteSpace(x.ProcessName)
+                && browserProcesses.Contains(Categorizer.Normalize(x.ProcessName))
+                && !string.IsNullOrWhiteSpace(x.Title)
+                && !_excludedProcesses.Contains(Categorizer.Normalize(x.ProcessName)))
+            .GroupBy(x => new { Browser = x.ProcessName!, PageTitle = x.Title!.Trim() })
+            .Select(group => new
+            {
+                group.Key.Browser,
+                group.Key.PageTitle,
+                ActiveTime = FormatDuration(TimeSpan.FromSeconds(group.Sum(x => x.Duration.TotalSeconds)))
+            })
+            .OrderByDescending(x => x.ActiveTime, StringComparer.Ordinal)
+            .ToList();
+        SitesGrid.ItemsSource = siteRows;
 
         TimelineGrid.ItemsSource = segments
             .Where(x => x.ProcessName is null || !_excludedProcesses.Contains(Categorizer.Normalize(x.ProcessName)))
@@ -321,6 +352,7 @@ public partial class MainWindow : Window
                 WindowTitle = string.IsNullOrWhiteSpace(x.Title) ? "—" : x.Title,
                 Duration = FormatDuration(x.Duration)
             }).ToList();
+        DetailedTimelineGrid.ItemsSource = TimelineGrid.ItemsSource;
 
         TopAppsPanel.Children.Clear();
         var topApps = summary.ByApp.OrderByDescending(x => x.Value).Take(6).ToArray();
@@ -592,14 +624,16 @@ public partial class MainWindow : Window
     {
         if (sender is not Button button || !int.TryParse(button.Tag?.ToString(), out var index)) return;
         MainTabs.SelectedIndex = index;
+        if (index == 2) _ = RefreshRunningProcessesAsync();
         PageTitleText.Text = index switch
         {
             0 => "Обзор",
-            1 => "Приложения",
-            2 => "Хронология",
-            3 => "Календарь",
-            4 => "Аналитика",
-            5 => "Настройки",
+            1 => "Приложения и сайты",
+            2 => "Подробно",
+            3 => "Хронология",
+            4 => "Календарь",
+            5 => "Аналитика",
+            6 => "Настройки",
             _ => "Трекер активности"
         };
     }
