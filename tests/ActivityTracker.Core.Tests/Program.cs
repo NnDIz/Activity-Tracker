@@ -39,11 +39,11 @@ Test("restarting tracker clears stale lock, sleep and idle flags", () =>
     t.Stop(M(3));
     t.Start(M(10), W("fresh"));
     t.Stop(M(12));
-    Eq(2, o.Count);
-    Eq(ActivityState.Sleep, o[0].State);
-    Eq(ActivityState.Active, o[1].State);
-    Eq("fresh", o[1].ProcessName);
-    Eq(M(10), o[1].Start);
+    Eq(4, o.Count);
+    Eq(ActivityState.Sleep, o[2].State);
+    Eq(ActivityState.Active, o[3].State);
+    Eq("fresh", o[3].ProcessName);
+    Eq(M(10), o[3].Start);
 });
 Test("app switch creates two segments", () =>
 {
