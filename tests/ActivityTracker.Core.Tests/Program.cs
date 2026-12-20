@@ -28,7 +28,7 @@ Test("title change is preserved as a separate detail segment", () =>
     t.ForegroundChanged(W("chrome", "B"), M(5));
     t.Stop(M(10));
     Eq(2, o.Count); Eq("A", o[0].Title); Eq("B", o[1].Title);
-    Eq(TimeSpan.FromMinutes(10), o.Sum(x => x.Duration));
+    Eq(TimeSpan.FromMinutes(10), o.Aggregate(TimeSpan.Zero, (total, segment) => total + segment.Duration));
 });
 Test("restarting tracker clears stale lock, sleep and idle flags", () =>
 {
