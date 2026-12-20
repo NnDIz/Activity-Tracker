@@ -89,9 +89,12 @@ public partial class MainWindow : Window
             }
 
             _tracker = new SessionTracker(TimeSpan.FromMinutes(5), segment => _pending.Add(segment));
-            _lastWindow = GetTrackedForegroundWindow();
+            var rawWindow = WindowsActivityProbe.GetForegroundWindowInfo();
+            _isExcludedWindow = IsExcluded(rawWindow);
+            _lastWindow = ApplyPrivacy(rawWindow);
             var now = _clock.UtcNow;
             _tracker.Start(now, _lastWindow);
+            if (_isExcludedWindow) _tracker.Pause(now);
             _lastSaveUtc = now;
             _timer.Start();
             try { InitializeTrayIcon(); }
@@ -267,6 +270,7 @@ public partial class MainWindow : Window
             }).ToList();
 
         TimelineGrid.ItemsSource = segments
+            .Where(x => x.ProcessName is null || !_excludedProcesses.Contains(Categorizer.Normalize(x.ProcessName)))
             .OrderByDescending(x => x.Start)
             .Select(x => new
             {
