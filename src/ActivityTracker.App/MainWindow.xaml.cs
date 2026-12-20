@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Interop;
 using ActivityTracker.Core;
@@ -162,6 +163,95 @@ public partial class MainWindow : Window
         ActiveTimeText.Text = FormatDuration(summary.Active);
         IdleTimeText.Text = FormatDuration(summary.Idle);
         TopAppText.Text = summary.TopApp ?? "—";
+        SessionsText.Text = summary.Sessions.ToString();
+        AverageSessionText.Text = $"Average {FormatDuration(summary.AverageSession)}";
+
+        TopAppsPanel.Children.Clear();
+        var topApps = summary.ByApp.OrderByDescending(x => x.Value).Take(6).ToArray();
+        if (topApps.Length == 0)
+        {
+            TopAppsPanel.Children.Add(new TextBlock
+            {
+                Text = "No application data yet",
+                Foreground = new SolidColorBrush(Color.FromRgb(154, 168, 199)),
+                FontSize = 12
+            });
+        }
+        else
+        {
+            var maxAppTime = topApps[0].Value.TotalSeconds;
+            foreach (var app in topApps)
+            {
+                var row = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(125) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
+                var name = new TextBlock
+                {
+                    Text = app.Key,
+                    Foreground = new SolidColorBrush(Color.FromRgb(220, 228, 247)),
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    ToolTip = app.Key
+                };
+                var bar = new ProgressBar
+                {
+                    Minimum = 0,
+                    Maximum = 100,
+                    Value = maxAppTime <= 0 ? 0 : app.Value.TotalSeconds / maxAppTime * 100,
+                    Height = 7,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 8, 0),
+                    Foreground = new SolidColorBrush(Color.FromRgb(112, 143, 255)),
+                    Background = new SolidColorBrush(Color.FromRgb(40, 54, 83))
+                };
+                var duration = new TextBlock
+                {
+                    Text = FormatDuration(app.Value),
+                    Foreground = new SolidColorBrush(Color.FromRgb(154, 168, 199)),
+                    FontSize = 10,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(bar, 1);
+                Grid.SetColumn(duration, 2);
+                row.Children.Add(name);
+                row.Children.Add(bar);
+                row.Children.Add(duration);
+                TopAppsPanel.Children.Add(row);
+            }
+        }
+
+        HourlyChart.Children.Clear();
+        var maxHour = summary.ByHour.Max(x => x.TotalSeconds);
+        for (var hour = 0; hour < 24; hour++)
+        {
+            var column = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Bottom,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            var bar = new Border
+            {
+                Height = Math.Max(3, maxHour <= 0 ? 3 : 78 * summary.ByHour[hour].TotalSeconds / maxHour),
+                Width = 9,
+                CornerRadius = new CornerRadius(3, 3, 1, 1),
+                Background = new SolidColorBrush(Color.FromRgb(105, 133, 255)),
+                ToolTip = $"{hour:00}:00 — {FormatDuration(summary.ByHour[hour])}",
+                Margin = new Thickness(0, 0, 0, 5)
+            };
+            var label = new TextBlock
+            {
+                Text = hour % 4 == 0 ? hour.ToString("00") : string.Empty,
+                Foreground = new SolidColorBrush(Color.FromRgb(120, 137, 171)),
+                FontSize = 8,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            column.Children.Add(bar);
+            column.Children.Add(label);
+            HourlyChart.Children.Add(column);
+        }
     }
 
     private async Task SavePendingAsync()
