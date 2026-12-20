@@ -13,4 +13,4 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet build --configuration Release
       - run: dotnet run --no-build --configuration Release --project tests/ActivityTracker.Core.Tests
-      - run: dotnet test --configuration Release --no-restore
+      - run: dotnet test Activity-Tracker.sln --configuration Release
