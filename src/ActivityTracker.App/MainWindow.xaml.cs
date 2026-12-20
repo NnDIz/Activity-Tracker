@@ -3,6 +3,8 @@ using System.Windows.Media;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Interop;
+using Color = System.Windows.Media.Color;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ActivityTracker.Core;
 using ActivityTracker.Data;
 using ActivityTracker.Windows;
