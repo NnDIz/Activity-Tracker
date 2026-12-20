@@ -21,7 +21,7 @@ public sealed class SqliteActivityStore : IAsyncDisposable
             DataSource = fullPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Shared,
-            Pooling = true
+            Pooling = false
         }.ToString();
     }
 
