@@ -17,11 +17,11 @@
                     <Border Background="#1B2945" CornerRadius="10" Padding="12" Margin="0,0,0,8">
                         <TextBlock Text="◈  Overview" FontSize="14" FontWeight="SemiBold"/>
                     </Border>
-                    <TextBlock Text="▤  Applications" Foreground="{StaticResource MutedBrush}" Margin="12,13"/>
-                    <TextBlock Text="◷  Timeline" Foreground="{StaticResource MutedBrush}" Margin="12,13"/>
-                    <TextBlock Text="▦  Calendar" Foreground="{StaticResource MutedBrush}" Margin="12,13"/>
-                    <TextBlock Text="⌁  Analytics" Foreground="{StaticResource MutedBrush}" Margin="12,13"/>
-                    <TextBlock Text="⚙  Settings" Foreground="{StaticResource MutedBrush}" Margin="12,13"/>
+                    <Button Content="▤  Applications" Tag="1" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="◷  Timeline" Tag="2" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="▦  Calendar" Tag="3" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="⌁  Analytics" Tag="4" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="⚙  Settings" Tag="5" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom">
                     <Border Height="1" Background="#283653" Margin="0,0,0,14"/>
@@ -41,7 +41,7 @@
             </Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,22">
                 <StackPanel>
-                    <TextBlock Text="Overview" FontSize="27" FontWeight="Bold"/>
+                    <TextBlock x:Name="PageTitleText" Text="Overview" FontSize="27" FontWeight="Bold"/>
                     <TextBlock x:Name="DateText" Text="TODAY" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -67,7 +67,13 @@
                     <StackPanel><TextBlock Text="SESSIONS" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="SessionsText" Text="—" FontSize="29" FontWeight="Bold" Margin="0,12,0,3"/><TextBlock x:Name="AverageSessionText" Text="Average —" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
                 </Border>
             </UniformGrid>
-            <Grid Grid.Row="2">
+            <TabControl x:Name="MainTabs" Grid.Row="2" BorderThickness="0" Background="Transparent">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Grid>
+                    </ControlTemplate>
+                </TabControl.Template>
+                <TabItem Header="Overview">            <Grid Grid.Row="2">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,0,14">
                     <StackPanel>
@@ -90,7 +96,74 @@
                         <TextBlock x:Name="PrivacyStatusText" Text="Window titles are not stored." Foreground="#9AA8C7" FontSize="11" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
-            </Grid>
+            </Grid></TabItem>
+                <TabItem Header="Applications">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Text="APPLICATION USAGE" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock Text="Programs ranked by active time for the selected day." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,14"/>
+                            </StackPanel>
+                            <DataGrid x:Name="ApplicationsGrid" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False"
+                                      Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0"/>
+                        </DockPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="Timeline">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Text="ACTIVITY TIMELINE" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock Text="Every recorded activity, idle, lock and sleep segment." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,14"/>
+                            </StackPanel>
+                            <DataGrid x:Name="TimelineGrid" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False"
+                                      Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0"/>
+                        </DockPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="Calendar">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                        <StackPanel>
+                            <TextBlock Text="DAILY HISTORY" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Choose a date to inspect its captured activity." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,14"/>
+                            <DatePicker x:Name="SelectedDatePicker" SelectedDateChanged="SelectedDatePicker_SelectedDateChanged" Width="180" HorizontalAlignment="Left"/>
+                            <UniformGrid Columns="3" Margin="0,24,0,0">
+                                <StackPanel><TextBlock Text="ACTIVE" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="CalendarActiveText" Text="—" FontSize="26" FontWeight="Bold" Margin="0,8,0,0"/></StackPanel>
+                                <StackPanel><TextBlock Text="IDLE" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="CalendarIdleText" Text="—" FontSize="26" FontWeight="Bold" Margin="0,8,0,0"/></StackPanel>
+                                <StackPanel><TextBlock Text="SESSIONS" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="CalendarSessionsText" Text="—" FontSize="26" FontWeight="Bold" Margin="0,8,0,0"/></StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="The date selector filters the dashboard, application ranking and timeline together." Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,28,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="Analytics">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                        <StackPanel>
+                            <TextBlock Text="DAILY ANALYTICS" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Computed from recorded activity segments." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,18"/>
+                            <UniformGrid Columns="2" Rows="2">
+                                <StackPanel Margin="0,0,20,20"><TextBlock Text="LOCKED TIME" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsLockedText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                <StackPanel Margin="0,0,20,20"><TextBlock Text="SLEEP TIME" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsSleepText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                <StackPanel Margin="0,0,20,20"><TextBlock Text="UNIQUE APPS" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsAppsText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                <StackPanel Margin="0,0,20,20"><TextBlock Text="PEAK HOUR" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsPeakText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="Settings">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                        <StackPanel>
+                            <TextBlock Text="PRIVACY & BACKUP" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Activity data stays in your local Windows profile. Window titles are not stored unless you explicitly enable the option in the header." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,18"/>
+                            <TextBlock Text="Use Export CSV to create a spreadsheet-friendly daily report, or Backup DB to make a copy of the complete local history." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                            <TextBlock Text="Start with Windows is optional and can be changed in the sidebar." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                            <TextBlock Text="No keystrokes or typed text are captured." Foreground="#6EDDBB" FontSize="12" Margin="0,22,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+            </TabControl>
         </Grid>
     </Grid>
 </Window>
