@@ -1,0 +1,317 @@
+<Window x:Class="ActivityTracker.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Language="ru-RU" Title="Трекер активности" Height="760" Width="1180" MinHeight="650" MinWidth="980"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource BackgroundBrush}"
+        Foreground="#F4F7FF" Loaded="Window_Loaded" Closing="Window_Closing">
+    <Grid Margin="22">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="#10182A" CornerRadius="18" Padding="18" Margin="0,0,18,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="ТРЕКЕР" FontSize="11" FontWeight="Bold" Foreground="#8198FF"/>
+                    <TextBlock Text="АКТИВНОСТИ" FontSize="23" FontWeight="Bold" Margin="0,3,0,30"/>
+                    <Button Content="◈  Обзор" Tag="0" Click="Navigation_Click" HorizontalContentAlignment="Left" Background="#1B2945" BorderBrush="#536FC0" Margin="0,0,0,8"/>
+                    <Button Content="▤  Приложения и сайты" Tag="1" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="⌘  Подробно" Tag="2" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="◷  Хронология" Tag="3" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="▦  Календарь" Tag="4" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="⌁  Аналитика" Tag="5" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                    <Button Content="⚙  Настройки" Tag="6" Click="Navigation_Click" HorizontalContentAlignment="Left" Margin="0,5"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Border Height="1" Background="#283653" Margin="0,0,0,14"/>
+                    <TextBlock Text="ЛОКАЛЬНЫЙ РЕЖИМ" Foreground="#6EDDBB" FontSize="10" FontWeight="Bold"/>
+                    <TextBlock Text="Данные активности хранятся только на этом компьютере." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                    <CheckBox x:Name="StartupCheck" Content="Запускать вместе с Windows" Foreground="#B6C5E5" Margin="0,14,0,0" Click="StartupCheck_Click"/>
+                    <TextBlock x:Name="StartupStatusText" Text="Автозапуск выключен." Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,5,0,0"/>
+                    <TextBlock Text="v0.1.0 · Предварительная версия" Foreground="#647391" FontSize="10" Margin="0,18,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,22">
+                <StackPanel>
+                    <TextBlock x:Name="PageTitleText" Text="Обзор" FontSize="27" FontWeight="Bold"/>
+                    <TextBlock x:Name="DateText" Text="СЕГОДНЯ" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#6EDDBB" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="StatusText" Text="Запуск трекера…" Foreground="#B6C5E5" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <CheckBox x:Name="StoreWindowTitlesCheck" Content="Сохранять названия окон" Foreground="#B6C5E5" VerticalAlignment="Center" Margin="0,0,14,0" Click="StoreWindowTitlesCheck_Click"/>
+                    <Button Content="Экспорт CSV" Click="ExportCsvButton_Click" Margin="0,0,8,0"/>
+                    <Button Content="Резервная копия" Click="BackupDatabaseButton_Click" Margin="0,0,8,0"/>
+                    <Button x:Name="PauseButton" Content="Пауза" Click="PauseButton_Click" IsEnabled="False"/>
+                </StackPanel>
+            </DockPanel>
+            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,18">
+                <Border Background="{StaticResource PanelBrush}" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,12,0">
+                    <StackPanel><TextBlock Text="АКТИВНОЕ ВРЕМЯ" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="ActiveTimeText" Text="—" FontSize="29" FontWeight="Bold" Margin="0,12,0,3"/><TextBlock Text="Время активной работы за компьютером" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
+                </Border>
+                <Border Background="{StaticResource PanelBrush}" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,12,0">
+                    <StackPanel><TextBlock Text="ВРЕМЯ ПРОСТОЯ" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="IdleTimeText" Text="—" FontSize="29" FontWeight="Bold" Margin="0,12,0,3"/><TextBlock Text="Нет активности пользователя" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
+                </Border>
+                <Border Background="{StaticResource PanelBrush}" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18">
+                    <StackPanel><TextBlock Text="ЧАЩЕ ВСЕГО" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="TopAppText" Text="—" FontSize="23" FontWeight="Bold" Margin="0,12,0,3" TextTrimming="CharacterEllipsis"/><TextBlock Text="По времени активности за день" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
+                </Border>
+                <Border Background="{StaticResource PanelBrush}" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18">
+                    <StackPanel><TextBlock Text="СЕАНСЫ" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="SessionsText" Text="—" FontSize="29" FontWeight="Bold" Margin="0,12,0,3"/><TextBlock x:Name="AverageSessionText" Text="Средняя длительность —" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel>
+                </Border>
+            </UniformGrid>
+            <TabControl x:Name="MainTabs" Grid.Row="2" BorderThickness="0" Background="Transparent">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Grid>
+                    </ControlTemplate>
+                </TabControl.Template>
+                <TabItem Header="Обзор">            <Grid Grid.Row="2">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="ТЕКУЩЕЕ ПРИЛОЖЕНИЕ" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock x:Name="CurrentAppText" Text="Ожидание активности…" FontSize="20" FontWeight="SemiBold" Margin="0,9,0,4"/>
+                        <TextBlock x:Name="CurrentTitleText" Text="Здесь отображается приложение, которым вы сейчас пользуетесь." Foreground="{StaticResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="1" Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="ЧАЩЕ ИСПОЛЬЗУЕМЫЕ ПРИЛОЖЕНИЯ" FontSize="14" FontWeight="SemiBold"/>
+                        <StackPanel x:Name="TopAppsPanel" Margin="0,10,0,16"/>
+                        <TextBlock Text="ВРЕМЯ ПО КАТЕГОРИЯМ" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <StackPanel x:Name="CategoriesPanel" Margin="0,4,0,10"/>
+                        <Border Height="1" Background="#283653" Margin="0,0,0,14"/>
+                        <TextBlock Text="АКТИВНОСТЬ ПО ЧАСАМ" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock Text="Распределение активного времени в течение дня" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,8"/>
+                        <UniformGrid x:Name="HourlyChart" Columns="24" Rows="1" Height="105"/>
+                        <TextBlock x:Name="DatabaseStatusText" Text="База данных: запуск…" Foreground="#6EDDBB" FontSize="11" Margin="0,18,0,0"/>
+                        <TextBlock x:Name="PrivacyStatusText" Text="Названия окон не сохраняются." Foreground="#9AA8C7" FontSize="11" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid></TabItem>
+                <TabItem Header="Приложения и сайты">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="ИСПОЛЬЗОВАНИЕ ПРИЛОЖЕНИЙ" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Понятный список программ, которыми вы действительно пользовались. Фоновые процессы сюда не попадают." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,12"/>
+                                    <DataGrid x:Name="ApplicationsGrid" Height="250" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Приложение" Binding="{Binding Application}" Width="2*"/>
+                                            <DataGridTextColumn Header="Категория" Binding="{Binding Category}" Width="*"/>
+                                            <DataGridTextColumn Header="Время" Binding="{Binding ActiveTime}" Width="120"/>
+                                            <DataGridTextColumn Header="Доля" Binding="{Binding Share}" Width="85"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20">
+                                <StackPanel>
+                                    <TextBlock Text="СТРАНИЦЫ БРАУЗЕРА" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Заголовки страниц можно учитывать, если включено сохранение названий окон. Сейчас Windows предоставляет заголовок вкладки, но не гарантирует точный адрес сайта — мы не будем выдавать название страницы за URL." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,12"/>
+                                    <DataGrid x:Name="SitesGrid" Height="220" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Браузер" Binding="{Binding Browser}" Width="150"/>
+                                            <DataGridTextColumn Header="Название страницы" Binding="{Binding PageTitle}" Width="3*"/>
+                                            <DataGridTextColumn Header="Время" Binding="{Binding ActiveTime}" Width="120"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Подробно">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <TextBlock Text="ВСЕ ЗАПУЩЕННЫЕ ПРОЦЕССЫ" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="RunningProcessesCountText" Text="Поиск процессов…" Foreground="{StaticResource MutedBrush}" FontSize="11" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <TextBlock Text="Технический список Windows: приложения, фоновые службы и системные процессы. Сам факт запуска процесса не означает, что вы им пользовались." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <DataGrid x:Name="RunningProcessesGrid" Height="300" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Процесс" Binding="{Binding Name}" Width="2*"/>
+                                            <DataGridTextColumn Header="PID" Binding="{Binding ProcessId}" Width="70"/>
+                                            <DataGridTextColumn Header="Память" Binding="{Binding Memory}" Width="100"/>
+                                            <DataGridTextColumn Header="Окно" Binding="{Binding Window}" Width="80"/>
+                                            <DataGridTextColumn Header="На переднем плане" Binding="{Binding Foreground}" Width="130"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20">
+                                <StackPanel>
+                                    <TextBlock Text="ТЕХНИЧЕСКАЯ ХРОНОЛОГИЯ" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Полная последовательность записанных интервалов, включая процессы и заголовки окон." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,12"/>
+                                    <DataGrid x:Name="DetailedTimelineGrid" Height="260" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False"
+                                              Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Хронология">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Text="ХРОНОЛОГИЯ АКТИВНОСТИ" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock Text="Записанные интервалы активности, простоя, блокировки и сна." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,14"/>
+                            </StackPanel>
+                            <DataGrid x:Name="TimelineGrid" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False"
+                                      Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0"/>
+                        </DockPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="Календарь">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                        <StackPanel>
+                            <TextBlock Text="ИСТОРИЯ ПО ДНЯМ" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Выберите дату, чтобы посмотреть статистику за этот день." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,14"/>
+                            <DatePicker x:Name="SelectedDatePicker" SelectedDateChanged="SelectedDatePicker_SelectedDateChanged" Width="180" HorizontalAlignment="Left"/>
+                            <UniformGrid Columns="3" Margin="0,24,0,0">
+                                <StackPanel><TextBlock Text="АКТИВНОСТЬ" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="CalendarActiveText" Text="—" FontSize="26" FontWeight="Bold" Margin="0,8,0,0"/></StackPanel>
+                                <StackPanel><TextBlock Text="ПРОСТОЙ" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="CalendarIdleText" Text="—" FontSize="26" FontWeight="Bold" Margin="0,8,0,0"/></StackPanel>
+                                <StackPanel><TextBlock Text="СЕАНСЫ" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="CalendarSessionsText" Text="—" FontSize="26" FontWeight="Bold" Margin="0,8,0,0"/></StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="Выбор даты обновляет обзор, список приложений и хронологию." Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,28,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="Аналитика">
+                    <TabControl>
+                        <TabItem Header="Общая">
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                    <StackPanel>
+                                                        <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24" Margin="0,0,0,14">
+                                                            <StackPanel>
+                                                                <TextBlock Text="АНАЛИТИКА ЗА ПЕРИОД" FontSize="15" FontWeight="SemiBold"/>
+                                                                <TextBlock Text="Расчёты основаны на локальной истории активности за выбранную дату." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,18"/>
+                                                                <UniformGrid Columns="2" Rows="2">
+                                                                    <StackPanel Margin="0,0,20,20"><TextBlock Text="ВРЕМЯ БЛОКИРОВКИ" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsLockedText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                                                    <StackPanel Margin="0,0,20,20"><TextBlock Text="ВРЕМЯ СНА" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsSleepText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                                                    <StackPanel Margin="0,0,20,20"><TextBlock Text="РАЗНЫХ ПРИЛОЖЕНИЙ" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsAppsText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                                                    <StackPanel Margin="0,0,20,20"><TextBlock Text="ПИК АКТИВНОСТИ" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsPeakText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                                                </UniformGrid>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                                                            <StackPanel>
+                                                                <TextBlock Text="ВАШИ ЦЕЛИ" FontSize="15" FontWeight="SemiBold"/>
+                                                                <TextBlock Text="Отслеживайте активность за день или неделю либо задайте цель для приложения или категории." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,14"/>
+                                                                <StackPanel x:Name="GoalsPanel" Margin="0,0,0,12"/>
+                                                                <Border Height="1" Background="#283653" Margin="0,4,0,14"/>
+                                                                <TextBlock Text="ДОБАВИТЬ ЦЕЛЬ" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                                                <TextBlock Text="Название цели" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,0,0,4"/>
+                                                                <TextBox x:Name="GoalNameText" Height="32" Padding="8" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" ToolTip="Goal name"/>
+                                                                <UniformGrid Columns="2" Margin="0,8,0,0">
+                                                                    <ComboBox x:Name="GoalMetricCombo" SelectedIndex="0" Margin="0,0,6,0">
+                                                                        <ComboBoxItem Content="Активное время" Tag="ActiveTime"/>
+                                                                        <ComboBoxItem Content="Время приложения" Tag="ApplicationTime"/>
+                                                                        <ComboBoxItem Content="Время категории" Tag="CategoryTime"/>
+                                                                    </ComboBox>
+                                                                    <ComboBox x:Name="GoalPeriodCombo" SelectedIndex="0" Margin="6,0,0,0">
+                                                                        <ComboBoxItem Content="За день" Tag="Daily"/>
+                                                                        <ComboBoxItem Content="За неделю" Tag="Weekly"/>
+                                                                    </ComboBox>
+                                                                </UniformGrid>
+                                                                <UniformGrid Columns="2" Margin="0,8,0,0">
+                                                                    <TextBox x:Name="GoalTargetNameText" Height="32" Padding="8" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" ToolTip="Приложение или категория (не требуется для активного времени)"/>
+                                                                    <TextBox x:Name="GoalMinutesText" Height="32" Padding="8" Margin="8,0,0,0" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" ToolTip="Цель в минутах"/>
+                                                                </UniformGrid>
+                                                                <Button Content="Добавить цель" Click="AddGoalButton_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                                                <TextBlock x:Name="GoalsStatusText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,8,0,0"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Подробная">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,0,0,14">
+                                        <StackPanel>
+                                            <TextBlock Text="ДЕТАЛИЗАЦИЯ ПО ПРИЛОЖЕНИЯМ" FontSize="15" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Время активного использования, категория и доля каждого приложения за выбранный день." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,12"/>
+                                            <DataGrid x:Name="DetailedAnalyticsGrid" Height="260" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                                      Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Приложение" Binding="{Binding Application}" Width="2*"/>
+                                                    <DataGridTextColumn Header="Категория" Binding="{Binding Category}" Width="*"/>
+                                                    <DataGridTextColumn Header="Активное время" Binding="{Binding ActiveTime}" Width="130"/>
+                                                    <DataGridTextColumn Header="Доля" Binding="{Binding Share}" Width="85"/>
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="20">
+                                        <StackPanel>
+                                            <TextBlock Text="РАСПРЕДЕЛЕНИЕ ПО КАТЕГОРИЯМ" FontSize="15" FontWeight="SemiBold"/>
+                                            <DataGrid x:Name="DetailedCategoriesGrid" Height="220" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                                      Background="#121B2E" Foreground="#EAF0FF" RowBackground="#17233A" AlternatingRowBackground="#1B2945"
+                                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Категория" Binding="{Binding Category}" Width="2*"/>
+                                                    <DataGridTextColumn Header="Время" Binding="{Binding ActiveTime}" Width="130"/>
+                                                    <DataGridTextColumn Header="Доля" Binding="{Binding Share}" Width="85"/>
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
+                </TabItem>
+                <TabItem Header="Настройки">
+                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+                            <TextBlock Text="КОНФИДЕНЦИАЛЬНОСТЬ И РЕЗЕРВНОЕ КОПИРОВАНИЕ" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Данные активности хранятся в профиле Windows на этом компьютере. Названия окон не сохраняются, пока вы явно не включите эту настройку в верхней панели." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,18"/>
+                            <TextBlock Text="Экспорт CSV создаёт таблицу с отчётом за день. Резервная копия сохраняет всю локальную историю." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                            <TextBlock Text="Автозапуск Windows можно включить или выключить в боковой панели." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                            <Border Height="1" Background="#283653" Margin="0,20,0,18"/>
+                            <TextBlock Text="ИСКЛЮЧЁННЫЕ ПРИЛОЖЕНИЯ" FontSize="12" FontWeight="SemiBold"/>
+                            <TextBlock Text="Укажите имена процессов через запятую или с новой строки. Их время не попадёт в статистику, новые данные записываться не будут. Ранее сохранённые записи останутся в базе, но скроются из отчётов." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,10"/>
+                            <TextBox x:Name="ExcludedProcessesText" Height="82" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
+                            <Button Content="Сохранить исключения" Click="SaveExcludedProcessesButton_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="ExcludedProcessesStatusText" Text="Нет исключённых приложений." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,7,0,0"/>
+                            <Border Height="1" Background="#283653" Margin="0,20,0,18"/>
+                            <TextBlock Text="СВОИ КАТЕГОРИИ" FontSize="12" FontWeight="SemiBold"/>
+                            <TextBlock Text="Одна категория на строку. Встроенные категории уже доступны." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,8"/>
+                            <TextBox x:Name="UserCategoriesText" Height="70" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
+                            <TextBlock Text="ПРАВИЛА КАТЕГОРИЗАЦИИ" FontSize="12" FontWeight="SemiBold" Margin="0,14,0,0"/>
+                            <TextBlock Text="Одно правило на строку: процесс|категория|приоритет или процесс|фрагмент заголовка|категория|приоритет. Звёздочка означает любое значение. Сначала применяются правила с большим приоритетом." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                            <TextBox x:Name="CategoryRulesText" Height="100" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
+                            <TextBlock Text="РУЧНЫЕ КАТЕГОРИИ ПРИЛОЖЕНИЙ" FontSize="12" FontWeight="SemiBold" Margin="0,14,0,0"/>
+                            <TextBlock Text="Одна связь процесс|категория на строку. Ручная настройка важнее любых правил." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                            <TextBox x:Name="ManualCategoriesText" Height="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
+                            <Button Content="Сохранить категории и правила" Click="SaveCategoriesButton_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="CategoriesStatusText" Text="Встроенные категории включены." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,7,0,0"/>
+                            <TextBlock Text="Нажатия клавиш и вводимый текст не записываются." Foreground="#6EDDBB" FontSize="12" Margin="0,22,0,0"/>
+                        </StackPanel></ScrollViewer>
+                    </Border>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Grid>
+</Window>

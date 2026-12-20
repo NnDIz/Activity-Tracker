@@ -4,10 +4,11 @@ namespace ActivityTracker.Core;
 
 public static class CsvExporter
 {
-    private const char Sep = ';'; // разделитель по умолчанию для Excel в русской локали
+    private const char Sep = ';';
 
     public static string Export(PeriodSummary s)
     {
+        ArgumentNullException.ThrowIfNull(s);
         var sb = new StringBuilder();
         void Row(params string[] cells) => sb.Append(string.Join(Sep, cells.Select(Escape))).Append("\r\n");
 
@@ -40,10 +41,13 @@ public static class CsvExporter
 
     public static string Fmt(TimeSpan t) => $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}";
 
-    /// <summary>Экранирование + защита от CSV-инъекции формул (названия окон приходят извне).</summary>
+    /// <summary>Экранирование + защита от CSV-инъекции, включая пробелы перед формулой.</summary>
     public static string Escape(string v)
     {
-        if (v.Length > 0 && "=+-@\t\r".Contains(v[0])) v = "'" + v;
+        ArgumentNullException.ThrowIfNull(v);
+        var i = 0;
+        while (i < v.Length && (char.IsWhiteSpace(v[i]) || v[i] == '\uFEFF')) i++;
+        if (i < v.Length && "=+-@".Contains(v[i])) v = v.Insert(i, "'");
         return v.IndexOfAny([Sep, '"', '\n', '\r']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
     }
 }

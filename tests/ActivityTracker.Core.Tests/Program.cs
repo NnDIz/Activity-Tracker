@@ -21,13 +21,29 @@ WindowInfo W(string p, string t = "") => new(p, t);
 }
 
 // ---------- SessionTracker ----------
-Test("title change does not split session", () =>
+Test("title change is preserved as a separate detail segment", () =>
 {
     var (t, o) = New();
     t.Start(M(0), W("chrome", "A"));
     t.ForegroundChanged(W("chrome", "B"), M(5));
     t.Stop(M(10));
-    Eq(1, o.Count); Eq(TimeSpan.FromMinutes(10), o[0].Duration);
+    Eq(2, o.Count); Eq("A", o[0].Title); Eq("B", o[1].Title);
+    Eq(TimeSpan.FromMinutes(10), o.Aggregate(TimeSpan.Zero, (total, segment) => total + segment.Duration));
+});
+Test("restarting tracker clears stale lock, sleep and idle flags", () =>
+{
+    var (t, o) = New();
+    t.Start(M(0), W("old"));
+    t.Locked(M(1));
+    t.Suspending(M(2));
+    t.Stop(M(3));
+    t.Start(M(10), W("fresh"));
+    t.Stop(M(12));
+    Eq(4, o.Count);
+    Eq(ActivityState.Sleep, o[2].State);
+    Eq(ActivityState.Active, o[3].State);
+    Eq("fresh", o[3].ProcessName);
+    Eq(M(10), o[3].Start);
 });
 Test("app switch creates two segments", () =>
 {
@@ -140,6 +156,23 @@ Test("contiguous same-app segments form one session", () =>
     var s = StatsCalculator.Compute(two, B, B.AddHours(1));
     Eq(1, s.Sessions); Eq(TimeSpan.FromMinutes(9), s.AverageSession);
 });
+Test("overlapping input segments are rejected", () =>
+{
+    var overlapping = new[]
+    {
+        new ActivitySegment(M(0), M(10), ActivityState.Active, "a", null),
+        new ActivitySegment(M(5), M(15), ActivityState.Idle, null, null)
+    };
+    try { StatsCalculator.Compute(overlapping, B, B.AddHours(1)); }
+    catch (ArgumentException) { return; }
+    throw new Exception("expected overlap validation");
+});
+Test("invalid period is rejected", () =>
+{
+    try { StatsCalculator.Compute(segs, B.AddHours(2), B); }
+    catch (ArgumentException) { return; }
+    throw new Exception("expected invalid period validation");
+});
 Test("percent change", () =>
 {
     Eq(100.0, StatsCalculator.PercentChange(TimeSpan.FromMinutes(60), TimeSpan.FromMinutes(30))!.Value);
@@ -180,6 +213,7 @@ Test("csv escaping and formula-injection guard", () =>
     Eq("\"a;b\"", CsvExporter.Escape("a;b"));
     Eq("\"say \"\"hi\"\"\"", CsvExporter.Escape("say \"hi\""));
     Eq("'=cmd", CsvExporter.Escape("=cmd"));
+    Eq("  '=cmd", CsvExporter.Escape("  =cmd"));
     var csv = CsvExporter.Export(StatsCalculator.Compute(segs, B, B.AddHours(2)));
     if (!csv.Contains("chrome;2700;0:45:00")) throw new Exception("missing app row:\n" + csv);
 });

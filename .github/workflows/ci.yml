@@ -1,8 +1,12 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
+concurrency:
+  group: activity-tracker-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-test:
     runs-on: windows-latest
@@ -13,3 +17,4 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet build --configuration Release
       - run: dotnet run --no-build --configuration Release --project tests/ActivityTracker.Core.Tests
+      - run: dotnet test Activity-Tracker.sln --configuration Release
