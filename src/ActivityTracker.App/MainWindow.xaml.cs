@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using System.Windows.Interop;
 using Color = System.Windows.Media.Color;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using ProgressBar = System.Windows.Controls.ProgressBar;
 using ActivityTracker.Core;
 using ActivityTracker.Data;
 using ActivityTracker.Windows;
