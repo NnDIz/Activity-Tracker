@@ -27,6 +27,8 @@
                     <Border Height="1" Background="#283653" Margin="0,0,0,14"/>
                     <TextBlock Text="LOCAL MODE" Foreground="#6EDDBB" FontSize="10" FontWeight="Bold"/>
                     <TextBlock Text="Your activity stays on this PC." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                    <CheckBox x:Name="StartupCheck" Content="Start with Windows" Foreground="#B6C5E5" Margin="0,14,0,0" Click="StartupCheck_Click"/>
+                    <TextBlock x:Name="StartupStatusText" Text="Startup is disabled." Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,5,0,0"/>
                     <TextBlock Text="v0.1.0 · Preview" Foreground="#647391" FontSize="10" Margin="0,18,0,0"/>
                 </StackPanel>
             </DockPanel>
