@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     private readonly MonotonicClock _clock = new();
     private SessionTracker? _tracker;
     private WindowsSessionNotifications? _sessionNotifications;
+    private System.Windows.Forms.NotifyIcon? _trayIcon;
+    private System.Windows.Forms.ToolStripMenuItem? _trayPauseItem;
     private WindowInfo? _lastWindow;
     private DateTime _lastSaveUtc;
     private bool _storeWindowTitles;
@@ -49,6 +51,9 @@ public partial class MainWindow : Window
             _storeWindowTitles = bool.TryParse(
                 await _store.GetSettingAsync("privacy.storeWindowTitles"), out var enabled) && enabled;
             StoreWindowTitlesCheck.IsChecked = _storeWindowTitles;
+            StartupCheck.IsChecked = StartupManager.IsEnabled;
+            StartupStatusText.Text = StartupCheck.IsChecked == true ? "Starts automatically after sign-in." : "Startup is disabled.";
+            InitializeTrayIcon();
 
             _tracker = new SessionTracker(TimeSpan.FromMinutes(5), segment => _pending.Add(segment));
             _lastWindow = GetTrackedForegroundWindow();
@@ -326,6 +331,7 @@ public partial class MainWindow : Window
             await SavePendingAsync();
             _isPaused = true;
             PauseButton.Content = "Resume tracking";
+            if (_trayPauseItem is not null) _trayPauseItem.Text = "Resume tracking";
             StatusText.Text = "Paused";
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(255, 190, 92));
         }
@@ -336,16 +342,49 @@ public partial class MainWindow : Window
             _tracker.ForegroundChanged(_lastWindow, now);
             _isPaused = false;
             PauseButton.Content = "Pause tracking";
+            if (_trayPauseItem is not null) _trayPauseItem.Text = "Pause tracking";
             StatusText.Text = "Tracking";
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(110, 221, 187));
             UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
         }
     }
 
-    private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_allowClose) return;
         e.Cancel = true;
+        Hide();
+        _trayIcon?.ShowBalloonTip(1800, "Activity Tracker", "Tracking continues in the system tray.", System.Windows.Forms.ToolTipIcon.Info);
+    }
+
+    private void InitializeTrayIcon()
+    {
+        _trayIcon = new System.Windows.Forms.NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Application,
+            Text = "Activity Tracker",
+            Visible = true
+        };
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Open Activity Tracker", null, (_, _) => ShowFromTray());
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        _trayPauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause tracking");
+        _trayPauseItem.Click += (_, _) => PauseButton_Click(this, new RoutedEventArgs());
+        menu.Items.Add(_trayPauseItem);
+        menu.Items.Add("Exit", null, (_, _) => _ = ExitApplicationAsync());
+        _trayIcon.ContextMenuStrip = menu;
+        _trayIcon.DoubleClick += (_, _) => ShowFromTray();
+    }
+
+    private void ShowFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private async Task ExitApplicationAsync()
+    {
         if (_isClosing) return;
         _isClosing = true;
         _timer.Stop();
@@ -356,11 +395,36 @@ public partial class MainWindow : Window
             await SavePendingAsync();
             _sessionNotifications?.Dispose();
             await _store.DisposeAsync();
-        }
-        finally
-        {
+            if (_trayIcon is not null)
+            {
+                _trayIcon.Visible = false;
+                _trayIcon.Dispose();
+                _trayIcon = null;
+            }
             _allowClose = true;
             Close();
+        }
+        catch (Exception ex)
+        {
+            _isClosing = false;
+            StatusText.Text = "Exit/save issue";
+            DatabaseStatusText.Text = ex.Message;
+        }
+    }
+
+    private void StartupCheck_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            StartupManager.SetEnabled(StartupCheck.IsChecked == true);
+            StartupStatusText.Text = StartupCheck.IsChecked == true
+                ? "Starts automatically after sign-in."
+                : "Startup is disabled.";
+        }
+        catch (Exception ex)
+        {
+            StartupCheck.IsChecked = StartupManager.IsEnabled;
+            StartupStatusText.Text = ex.Message;
         }
     }
 
