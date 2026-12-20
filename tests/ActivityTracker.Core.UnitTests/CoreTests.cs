@@ -27,10 +27,11 @@ public sealed class SessionTrackerTests
         tracker.Start(At(10), Window("fresh"));
         tracker.Stop(At(12));
 
-        Assert.Equal(ActivityState.Sleep, segments[1].State);
-        Assert.Equal(ActivityState.Active, segments[2].State);
-        Assert.Equal("fresh", segments[2].ProcessName);
-        Assert.Equal(At(10), segments[2].Start);
+        Assert.Equal(ActivityState.Locked, segments[1].State);
+        Assert.Equal(ActivityState.Sleep, segments[2].State);
+        Assert.Equal(ActivityState.Active, segments[3].State);
+        Assert.Equal("fresh", segments[3].ProcessName);
+        Assert.Equal(At(10), segments[3].Start);
     }
 
     [Fact]
