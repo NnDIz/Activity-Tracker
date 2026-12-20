@@ -44,7 +44,7 @@ public sealed class SessionTrackerTests
         Assert.Equal(2, segments.Count);
         Assert.Equal("Page A", segments[0].Title);
         Assert.Equal("Page B", segments[1].Title);
-        Assert.Equal(TimeSpan.FromMinutes(10), segments.Sum(x => x.Duration));
+        Assert.Equal(TimeSpan.FromMinutes(10), segments.Aggregate(TimeSpan.Zero, (total, segment) => total + segment.Duration));
     }
 
     [Fact]
