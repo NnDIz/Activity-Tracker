@@ -86,8 +86,8 @@ public partial class MainWindow : Window
             _goals.Clear();
             _goals.AddRange(await _store.LoadGoalsAsync());
             ExcludedProcessesStatusText.Text = _excludedProcesses.Count == 0
-                ? "No excluded applications."
-                : $"{_excludedProcesses.Count} applications excluded.";
+                ? "Нет исключённых приложений."
+                : $"Исключено приложений: {_excludedProcesses.Count}.";
             try
             {
                 StartupCheck.IsChecked = StartupManager.IsEnabled;
@@ -111,7 +111,7 @@ public partial class MainWindow : Window
             try { InitializeTrayIcon(); }
             catch (Exception ex) { StatusText.Text = $"Запись активна (системный трей недоступен: {ex.Message})"; }
             PauseButton.IsEnabled = true;
-            StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
+            StatusText.Text = _isExcludedWindow ? "Приложение исключено" : "Запись активности";
             DatabaseStatusText.Text = $"Локальная база данных: {SqliteActivityStore.DefaultDatabasePath}";
             await RefreshSummaryAsync();
             await RefreshRunningProcessesAsync();
@@ -162,7 +162,7 @@ public partial class MainWindow : Window
                     }
                 }
                 UpdateCurrentWindow(rawWindow);
-                StatusText.Text = excluded ? "Excluded application" : "Tracking";
+                StatusText.Text = excluded ? "Приложение исключено" : "Запись активности";
             }
             else if (!excluded && current != _lastWindow)
             {
@@ -231,7 +231,7 @@ public partial class MainWindow : Window
             _tracker.ForegroundChanged(_lastWindow, atUtc);
         }
         UpdateCurrentWindow(rawWindow);
-        StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
+        StatusText.Text = _isExcludedWindow ? "Приложение исключено" : "Запись активности";
     }
 
     private void OnSystemSuspending(DateTime atUtc)
@@ -254,7 +254,7 @@ public partial class MainWindow : Window
             if (_tracker.IsPaused) _tracker.ResumeTracking(atUtc);
             _tracker.ForegroundChanged(_lastWindow, atUtc);
         }
-        StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
+        StatusText.Text = _isExcludedWindow ? "Приложение исключено" : "Запись активности";
         UpdateCurrentWindow(rawWindow);
     }
 
@@ -309,7 +309,14 @@ public partial class MainWindow : Window
             {
                 Start = x.Start.ToString("HH:mm:ss"),
                 End = x.End.ToString("HH:mm:ss"),
-                State = x.State.ToString(),
+                State = x.State switch
+                {
+                    ActivityState.Active => "Активность",
+                    ActivityState.Idle => "Простой",
+                    ActivityState.Locked => "Заблокировано",
+                    ActivityState.Sleep => "Сон",
+                    _ => "Неизвестно"
+                },
                 Application = x.ProcessName ?? "—",
                 WindowTitle = string.IsNullOrWhiteSpace(x.Title) ? "—" : x.Title,
                 Duration = FormatDuration(x.Duration)
@@ -463,7 +470,7 @@ public partial class MainWindow : Window
                 else if (parts.Length == 4 && int.TryParse(parts[3], out priority))
                     rules.Add(new CategoryRule(parts[0] == "*" ? null : parts[0],
                         parts[1] == "*" ? null : parts[1], parts[2], priority));
-                else throw new FormatException($"Invalid category rule: {line}");
+                else throw new FormatException($"Некорректное правило категории: {line}");
             }
             var manual = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var line in ManualCategoriesText.Text.Split(new[] { '\r', '\n' },
@@ -471,7 +478,7 @@ public partial class MainWindow : Window
             {
                 var parts = line.Split('|').Select(x => x.Trim()).ToArray();
                 if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
-                    throw new FormatException($"Invalid manual category mapping: {line}");
+                    throw new FormatException($"Некорректная ручная категория: {line}");
                 manual[Categorizer.Normalize(parts[0])] = parts[1];
             }
             var config = new CategoryConfiguration(categories, rules, manual);
@@ -550,7 +557,7 @@ public partial class MainWindow : Window
             var heading = new DockPanel();
             var label = new TextBlock
             {
-                Text = $"{goal.Name} · {goal.Period.ToLowerInvariant()}",
+                Text = $"{goal.Name} · {(goal.Period == "Weekly" ? "за неделю" : "за день")}",
                 Foreground = new SolidColorBrush(Color.FromRgb(220, 228, 247)),
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold
@@ -669,7 +676,7 @@ public partial class MainWindow : Window
             }
             PauseButton.Content = "Пауза";
             if (_trayPauseItem is not null) _trayPauseItem.Text = "Пауза";
-            StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
+            StatusText.Text = _isExcludedWindow ? "Приложение исключено" : "Запись активности";
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(110, 221, 187));
             UpdateCurrentWindow(rawWindow);
         }
@@ -821,8 +828,8 @@ public partial class MainWindow : Window
             UpdateCurrentWindow(rawWindow);
             await RefreshSummaryAsync();
             ExcludedProcessesStatusText.Text = names.Count == 0
-                ? "No excluded applications."
-                : $"{names.Count} applications excluded from app and category statistics.";
+                ? "Нет исключённых приложений."
+                : $"Исключено приложений: {names.Count}. Их время не учитывается в статистике.";
         }
         catch (Exception ex)
         {
@@ -847,5 +854,5 @@ public partial class MainWindow : Window
     }
 
     private static string FormatDuration(TimeSpan value) =>
-        value.TotalHours >= 1 ? $"{(int)value.TotalHours}h {value.Minutes:D2}m" : $"{value.Minutes}m";
+        value.TotalHours >= 1 ? $"{(int)value.TotalHours} ч {value.Minutes:D2} мин" : $"{value.Minutes} мин";
 }
