@@ -17,6 +17,7 @@ public sealed class WindowsSessionNotifications : IDisposable
     private const int NotifyForThisSession = 0;
 
     private readonly HwndSource _source;
+    private readonly Func<DateTime> _utcNow;
     private readonly Action<DateTime> _locked;
     private readonly Action<DateTime> _unlocked;
     private readonly Action<DateTime> _suspending;
@@ -26,11 +27,12 @@ public sealed class WindowsSessionNotifications : IDisposable
 
     public bool SessionNotificationsAvailable => _registered;
 
-    public WindowsSessionNotifications(IntPtr windowHandle, Action<DateTime> locked,
+    public WindowsSessionNotifications(IntPtr windowHandle, Func<DateTime> utcNow, Action<DateTime> locked,
         Action<DateTime> unlocked, Action<DateTime> suspending, Action<DateTime> resumed)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Windows session notifications require Windows.");
+        _utcNow = utcNow ?? throw new ArgumentNullException(nameof(utcNow));
         _locked = locked ?? throw new ArgumentNullException(nameof(locked));
         _unlocked = unlocked ?? throw new ArgumentNullException(nameof(unlocked));
         _suspending = suspending ?? throw new ArgumentNullException(nameof(suspending));
@@ -43,7 +45,7 @@ public sealed class WindowsSessionNotifications : IDisposable
 
     private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        var now = DateTime.UtcNow;
+        var now = _utcNow();
         if (message == WmWtsSessionChange)
         {
             var reason = unchecked((int)wParam.ToInt64());
