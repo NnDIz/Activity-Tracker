@@ -137,22 +137,53 @@
                     </Border>
                 </TabItem>
                 <TabItem Header="Analytics">
-                    <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Text="DAILY ANALYTICS" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="Computed from recorded activity segments." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,18"/>
-                            <UniformGrid Columns="2" Rows="2">
-                                <StackPanel Margin="0,0,20,20"><TextBlock Text="LOCKED TIME" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsLockedText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
-                                <StackPanel Margin="0,0,20,20"><TextBlock Text="SLEEP TIME" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsSleepText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
-                                <StackPanel Margin="0,0,20,20"><TextBlock Text="UNIQUE APPS" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsAppsText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
-                                <StackPanel Margin="0,0,20,20"><TextBlock Text="PEAK HOUR" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsPeakText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
-                            </UniformGrid>
+                            <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="PERIOD ANALYTICS" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Calculated from your local activity history for the selected date." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,18"/>
+                                    <UniformGrid Columns="2" Rows="2">
+                                        <StackPanel Margin="0,0,20,20"><TextBlock Text="LOCKED TIME" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsLockedText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                        <StackPanel Margin="0,0,20,20"><TextBlock Text="SLEEP TIME" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsSleepText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                        <StackPanel Margin="0,0,20,20"><TextBlock Text="UNIQUE APPS" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsAppsText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                        <StackPanel Margin="0,0,20,20"><TextBlock Text="PEAK HOUR" Foreground="{StaticResource MutedBrush}" FontSize="10"/><TextBlock x:Name="AnalyticsPeakText" Text="—" FontSize="25" FontWeight="Bold" Margin="0,7,0,0"/></StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
+                                <StackPanel>
+                                    <TextBlock Text="YOUR GOALS" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Track daily or weekly active time, or set a target for a specific app or category." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,14"/>
+                                    <StackPanel x:Name="GoalsPanel" Margin="0,0,0,12"/>
+                                    <Border Height="1" Background="#283653" Margin="0,4,0,14"/>
+                                    <TextBlock Text="ADD A GOAL" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <TextBox x:Name="GoalNameText" Height="32" Padding="8" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" ToolTip="Goal name"/>
+                                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                                        <ComboBox x:Name="GoalMetricCombo" SelectedIndex="0" Margin="0,0,6,0">
+                                            <ComboBoxItem Content="ActiveTime"/>
+                                            <ComboBoxItem Content="ApplicationTime"/>
+                                            <ComboBoxItem Content="CategoryTime"/>
+                                        </ComboBox>
+                                        <ComboBox x:Name="GoalPeriodCombo" SelectedIndex="0" Margin="6,0,0,0">
+                                            <ComboBoxItem Content="Daily"/>
+                                            <ComboBoxItem Content="Weekly"/>
+                                        </ComboBox>
+                                    </UniformGrid>
+                                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                                        <TextBox x:Name="GoalTargetNameText" Height="32" Padding="8" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" ToolTip="Application or category (not needed for ActiveTime)"/>
+                                        <TextBox x:Name="GoalMinutesText" Height="32" Padding="8" Margin="8,0,0,0" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" ToolTip="Target minutes"/>
+                                    </UniformGrid>
+                                    <Button Content="Add goal" Click="AddGoalButton_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                    <TextBlock x:Name="GoalsStatusText" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
-                    </Border>
+                    </ScrollViewer>
                 </TabItem>
                 <TabItem Header="Settings">
                     <Border Background="#121B2E" BorderBrush="#293957" BorderThickness="1" CornerRadius="15" Padding="24">
-                        <StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
                             <TextBlock Text="PRIVACY &amp; BACKUP" FontSize="15" FontWeight="SemiBold"/>
                             <TextBlock Text="Activity data stays in your local Windows profile. Window titles are not stored unless you explicitly enable the option in the header." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,18"/>
                             <TextBlock Text="Use Export CSV to create a spreadsheet-friendly daily report, or Backup DB to make a copy of the complete local history." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
@@ -163,8 +194,20 @@
                             <TextBox x:Name="ExcludedProcessesText" Height="82" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
                             <Button Content="Save excluded apps" Click="SaveExcludedProcessesButton_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
                             <TextBlock x:Name="ExcludedProcessesStatusText" Text="No excluded applications." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,7,0,0"/>
+                            <Border Height="1" Background="#283653" Margin="0,20,0,18"/>
+                            <TextBlock Text="CUSTOM CATEGORIES" FontSize="12" FontWeight="SemiBold"/>
+                            <TextBlock Text="One category name per line. Built-in categories are already available." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,8"/>
+                            <TextBox x:Name="UserCategoriesText" Height="70" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
+                            <TextBlock Text="CATEGORY RULES" FontSize="12" FontWeight="SemiBold" Margin="0,14,0,0"/>
+                            <TextBlock Text="One rule per line: process|category|priority or process|title fragment|category|priority. Use * for an empty match field. Higher priority runs first." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                            <TextBox x:Name="CategoryRulesText" Height="100" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
+                            <TextBlock Text="MANUAL APP CATEGORIES" FontSize="12" FontWeight="SemiBold" Margin="0,14,0,0"/>
+                            <TextBlock Text="One process|category mapping per line. Manual assignments override every rule." Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                            <TextBox x:Name="ManualCategoriesText" Height="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0D1526" Foreground="#EAF0FF" BorderBrush="#34496F" Padding="8"/>
+                            <Button Content="Save categories and rules" Click="SaveCategoriesButton_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="CategoriesStatusText" Text="Built-in categories active." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,7,0,0"/>
                             <TextBlock Text="No keystrokes or typed text are captured." Foreground="#6EDDBB" FontSize="12" Margin="0,22,0,0"/>
-                        </StackPanel>
+                        </StackPanel></ScrollViewer>
                     </Border>
                 </TabItem>
             </TabControl>

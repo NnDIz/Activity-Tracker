@@ -80,6 +80,7 @@ public sealed class SqliteActivityStore : IAsyncDisposable
                 await migration.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
+            if (version == 0) version = 1;
             if (version == 1)
             {
                 await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);

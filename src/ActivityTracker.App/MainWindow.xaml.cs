@@ -30,6 +30,9 @@ public partial class MainWindow : Window
     private DateTime _selectedDate = DateTime.Today;
     private bool _storeWindowTitles;
     private readonly HashSet<string> _excludedProcesses = new(StringComparer.OrdinalIgnoreCase);
+    private CategoryConfiguration _categoryConfiguration = new([], [], new Dictionary<string, string>());
+    private Categorizer _categorizer = new();
+    private readonly List<ActivityGoal> _goals = [];
     private bool _isPaused;
     private bool _isExcludedWindow;
     private bool _isTicking;
@@ -75,6 +78,11 @@ public partial class MainWindow : Window
                 }
             }
             ExcludedProcessesText.Text = string.Join(Environment.NewLine, _excludedProcesses.OrderBy(x => x));
+            _categoryConfiguration = await _store.LoadCategoryConfigurationAsync();
+            _categorizer = new Categorizer(_categoryConfiguration.Rules, _categoryConfiguration.ManualCategories);
+            PopulateCategoryEditors();
+            _goals.Clear();
+            _goals.AddRange(await _store.LoadGoalsAsync());
             ExcludedProcessesStatusText.Text = _excludedProcesses.Count == 0
                 ? "No excluded applications."
                 : $"{_excludedProcesses.Count} applications excluded.";
@@ -243,7 +251,7 @@ public partial class MainWindow : Window
         var now = DateTime.Now;
         var end = day == now.Date ? now.AddSeconds(1) : day.AddDays(1);
         var segments = await _store.LoadSegmentsAsync(day, end);
-        var categorizer = new Categorizer();
+        var categorizer = _categorizer;
         var summary = StatsCalculator.Compute(segments, day, end,
             options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: categorizer);
 
@@ -393,6 +401,7 @@ public partial class MainWindow : Window
             column.Children.Add(label);
             HourlyChart.Children.Add(column);
         }
+        await RefreshGoalsAsync(day, end);
     }
 
     private async void SelectedDatePicker_SelectedDateChanged(object sender, SelectionChangedEventArgs e)
@@ -401,6 +410,152 @@ public partial class MainWindow : Window
         _selectedDate = selected.Date;
         DateText.Text = _selectedDate.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
         if (_tracker is not null) await RefreshSummaryAsync();
+    }
+
+    private void PopulateCategoryEditors()
+    {
+        UserCategoriesText.Text = string.Join(Environment.NewLine, _categoryConfiguration.UserCategories);
+        CategoryRulesText.Text = string.Join(Environment.NewLine, _categoryConfiguration.Rules.Select(rule =>
+            rule.TitleContains is null
+                ? $"{rule.Process ?? "*"}|{rule.Category}|{rule.Priority}"
+                : $"{rule.Process ?? "*"}|{rule.TitleContains}|{rule.Category}|{rule.Priority}"));
+        ManualCategoriesText.Text = string.Join(Environment.NewLine, _categoryConfiguration.ManualCategories
+            .OrderBy(x => x.Key).Select(x => $"{x.Key}|{x.Value}"));
+        CategoriesStatusText.Text = $"{_categoryConfiguration.UserCategories.Count} custom categories, {_categoryConfiguration.Rules.Count} rules, {_categoryConfiguration.ManualCategories.Count} manual mappings.";
+    }
+
+    private async void SaveCategoriesButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var categories = UserCategoriesText.Text.Split(new[] { '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToArray();
+            var rules = new List<CategoryRule>();
+            foreach (var line in CategoryRulesText.Text.Split(new[] { '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var parts = line.Split('|').Select(x => x.Trim()).ToArray();
+                if (parts.Length == 3 && int.TryParse(parts[2], out var priority))
+                    rules.Add(new CategoryRule(parts[0] == "*" ? null : parts[0], null, parts[1], priority));
+                else if (parts.Length == 4 && int.TryParse(parts[3], out priority))
+                    rules.Add(new CategoryRule(parts[0] == "*" ? null : parts[0],
+                        parts[1] == "*" ? null : parts[1], parts[2], priority));
+                else throw new FormatException($"Invalid category rule: {line}");
+            }
+            var manual = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in ManualCategoriesText.Text.Split(new[] { '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var parts = line.Split('|').Select(x => x.Trim()).ToArray();
+                if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
+                    throw new FormatException($"Invalid manual category mapping: {line}");
+                manual[Categorizer.Normalize(parts[0])] = parts[1];
+            }
+            var config = new CategoryConfiguration(categories, rules, manual);
+            await _store.SaveCategoryConfigurationAsync(config);
+            _categoryConfiguration = await _store.LoadCategoryConfigurationAsync();
+            _categorizer = new Categorizer(_categoryConfiguration.Rules, _categoryConfiguration.ManualCategories);
+            PopulateCategoryEditors();
+            await RefreshSummaryAsync();
+            CategoriesStatusText.Text = "Categories and rules saved successfully.";
+        }
+        catch (Exception ex)
+        {
+            CategoriesStatusText.Text = $"Could not save categories: {ex.Message}";
+        }
+    }
+
+    private async void AddGoalButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var name = GoalNameText.Text.Trim();
+            var metric = (GoalMetricCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "ActiveTime";
+            var period = (GoalPeriodCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Daily";
+            var targetName = GoalTargetNameText.Text.Trim();
+            if (string.IsNullOrWhiteSpace(name)) throw new FormatException("Enter a goal name.");
+            if (!long.TryParse(GoalMinutesText.Text, out var minutes) || minutes <= 0 || minutes > 525600)
+                throw new FormatException("Target minutes must be between 1 and 525600.");
+            if (metric != "ActiveTime" && string.IsNullOrWhiteSpace(targetName))
+                throw new FormatException("Enter the application or category to track.");
+            _goals.Add(new ActivityGoal(name, metric, targetName, checked(minutes * 60), period));
+            await _store.SaveGoalsAsync(_goals);
+            GoalNameText.Clear();
+            GoalTargetNameText.Clear();
+            GoalMinutesText.Clear();
+            GoalsStatusText.Text = "Goal saved.";
+            await RefreshSummaryAsync();
+        }
+        catch (Exception ex)
+        {
+            GoalsStatusText.Text = $"Could not save goal: {ex.Message}";
+        }
+    }
+
+    private async Task RefreshGoalsAsync(DateTime day, DateTime dayEnd)
+    {
+        GoalsPanel.Children.Clear();
+        if (_goals.Count == 0)
+        {
+            GoalsPanel.Children.Add(new TextBlock
+            {
+                Text = "No goals yet. Add one below to track your progress.",
+                Foreground = new SolidColorBrush(Color.FromRgb(154, 168, 199)),
+                FontSize = 12
+            });
+            return;
+        }
+        var dailySegments = await _store.LoadSegmentsAsync(day.Date, dayEnd);
+        var daily = StatsCalculator.Compute(dailySegments, day.Date, dayEnd,
+            options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: _categorizer);
+        var weekStart = day.Date.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+        var weeklySegments = await _store.LoadSegmentsAsync(weekStart, dayEnd);
+        var weekly = StatsCalculator.Compute(weeklySegments, weekStart, dayEnd,
+            options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: _categorizer);
+
+        foreach (var goal in _goals.Where(x => x.IsEnabled))
+        {
+            var summary = goal.Period == "Weekly" ? weekly : daily;
+            var actual = goal.Metric switch
+            {
+                "ApplicationTime" => summary.ByApp.GetValueOrDefault(goal.TargetName),
+                "CategoryTime" => summary.ByCategory.GetValueOrDefault(goal.TargetName),
+                _ => summary.Active
+            };
+            var percent = Math.Clamp(actual.TotalSeconds / goal.TargetSeconds * 100, 0, 100);
+            var card = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+            var heading = new DockPanel();
+            var label = new TextBlock
+            {
+                Text = $"{goal.Name} · {goal.Period.ToLowerInvariant()}",
+                Foreground = new SolidColorBrush(Color.FromRgb(220, 228, 247)),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold
+            };
+            var value = new TextBlock
+            {
+                Text = $"{FormatDuration(actual)} / {FormatDuration(TimeSpan.FromSeconds(goal.TargetSeconds))}",
+                Foreground = new SolidColorBrush(Color.FromRgb(154, 168, 199)),
+                FontSize = 11,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            DockPanel.SetDock(value, Dock.Right);
+            heading.Children.Add(value);
+            heading.Children.Add(label);
+            var bar = new ProgressBar
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = percent,
+                Height = 8,
+                Margin = new Thickness(0, 7, 0, 0),
+                Foreground = new SolidColorBrush(Color.FromRgb(112, 143, 255)),
+                Background = new SolidColorBrush(Color.FromRgb(40, 54, 83))
+            };
+            card.Children.Add(heading);
+            card.Children.Add(bar);
+            GoalsPanel.Children.Add(card);
+        }
     }
 
     private void Navigation_Click(object sender, RoutedEventArgs e)
