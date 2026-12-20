@@ -159,7 +159,7 @@ public partial class MainWindow : Window
         var now = DateTime.Now;
         var end = now.AddSeconds(1);
         var segments = await _store.LoadSegmentsAsync(now.Date, end);
-        var summary = StatsCalculator.Compute(segments, now.Date, end);
+        var summary = StatsCalculator.Compute(segments, now.Date, end, categorizer: new Categorizer());
         ActiveTimeText.Text = FormatDuration(summary.Active);
         IdleTimeText.Text = FormatDuration(summary.Idle);
         TopAppText.Text = summary.TopApp ?? "—";
@@ -221,6 +221,29 @@ public partial class MainWindow : Window
                 row.Children.Add(duration);
                 TopAppsPanel.Children.Add(row);
             }
+        }
+
+        CategoriesPanel.Children.Clear();
+        foreach (var category in summary.ByCategory.OrderByDescending(x => x.Value).Take(5))
+        {
+            var categoryRow = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            var categoryName = new TextBlock
+            {
+                Text = category.Key,
+                Foreground = new SolidColorBrush(Color.FromRgb(190, 204, 230)),
+                FontSize = 10
+            };
+            var categoryTime = new TextBlock
+            {
+                Text = FormatDuration(category.Value),
+                Foreground = new SolidColorBrush(Color.FromRgb(125, 146, 190)),
+                FontSize = 10,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            DockPanel.SetDock(categoryTime, Dock.Right);
+            categoryRow.Children.Add(categoryTime);
+            categoryRow.Children.Add(categoryName);
+            CategoriesPanel.Children.Add(categoryRow);
         }
 
         HourlyChart.Children.Clear();
