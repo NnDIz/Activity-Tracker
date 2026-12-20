@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Interop;
+using System.Text.Json;
 using Color = System.Windows.Media.Color;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ProgressBar = System.Windows.Controls.ProgressBar;
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private DateTime _lastSaveUtc;
     private DateTime _selectedDate = DateTime.Today;
     private bool _storeWindowTitles;
+    private readonly HashSet<string> _excludedProcesses = new(StringComparer.OrdinalIgnoreCase);
     private bool _isPaused;
     private bool _isTicking;
     private bool _isClosing;
@@ -56,6 +58,24 @@ public partial class MainWindow : Window
             _storeWindowTitles = bool.TryParse(
                 await _store.GetSettingAsync("privacy.storeWindowTitles"), out var enabled) && enabled;
             StoreWindowTitlesCheck.IsChecked = _storeWindowTitles;
+            var exclusionsJson = await _store.GetSettingAsync("privacy.excludedProcesses");
+            if (!string.IsNullOrWhiteSpace(exclusionsJson))
+            {
+                try
+                {
+                    var storedNames = JsonSerializer.Deserialize<string[]>(exclusionsJson) ?? [];
+                    foreach (var name in storedNames.Where(x => !string.IsNullOrWhiteSpace(x)))
+                        _excludedProcesses.Add(Categorizer.Normalize(name));
+                }
+                catch (JsonException)
+                {
+                    ExcludedProcessesStatusText.Text = "Saved exclusions could not be read.";
+                }
+            }
+            ExcludedProcessesText.Text = string.Join(Environment.NewLine, _excludedProcesses.OrderBy(x => x));
+            ExcludedProcessesStatusText.Text = _excludedProcesses.Count == 0
+                ? "No excluded applications."
+                : $"{_excludedProcesses.Count} applications excluded.";
             try
             {
                 StartupCheck.IsChecked = StartupManager.IsEnabled;
@@ -124,8 +144,12 @@ public partial class MainWindow : Window
         finally { _isTicking = false; }
     }
 
-    private WindowInfo? ApplyPrivacy(WindowInfo? window) =>
-        window is null ? null : new WindowInfo(window.ProcessName, _storeWindowTitles ? window.Title : string.Empty);
+    private WindowInfo? ApplyPrivacy(WindowInfo? window)
+    {
+        if (window is null || _excludedProcesses.Contains(Categorizer.Normalize(window.ProcessName)))
+            return null;
+        return new WindowInfo(window.ProcessName, _storeWindowTitles ? window.Title : string.Empty);
+    }
 
     private WindowInfo? GetTrackedForegroundWindow() =>
         ApplyPrivacy(WindowsActivityProbe.GetForegroundWindowInfo());
@@ -182,7 +206,8 @@ public partial class MainWindow : Window
         var end = day == now.Date ? now.AddSeconds(1) : day.AddDays(1);
         var segments = await _store.LoadSegmentsAsync(day, end);
         var categorizer = new Categorizer();
-        var summary = StatsCalculator.Compute(segments, day, end, categorizer: categorizer);
+        var summary = StatsCalculator.Compute(segments, day, end,
+            options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: categorizer);
 
         DateText.Text = day.ToString("dddd, dd MMMM yyyy").ToUpperInvariant();
         ActiveTimeText.Text = FormatDuration(summary.Active);
@@ -370,6 +395,12 @@ public partial class MainWindow : Window
 
     private void UpdateCurrentWindow(WindowInfo? window)
     {
+        if (window is not null && _excludedProcesses.Contains(Categorizer.Normalize(window.ProcessName)))
+        {
+            CurrentAppText.Text = "Excluded application";
+            CurrentTitleText.Text = "This process is excluded by your privacy rules.";
+            return;
+        }
         CurrentAppText.Text = window?.ProcessName ?? "No foreground application";
         CurrentTitleText.Text = string.IsNullOrWhiteSpace(window?.Title) ? "Window title is not displayed" : window.Title;
     }
@@ -498,7 +529,8 @@ public partial class MainWindow : Window
             var now = DateTime.Now;
             var end = day == now.Date ? now.AddSeconds(1) : day.AddDays(1);
             var segments = await _store.LoadSegmentsAsync(day, end);
-            var summary = StatsCalculator.Compute(segments, day, end, categorizer: new Categorizer());
+            var summary = StatsCalculator.Compute(segments, day, end,
+                options: new StatsOptions(ExcludedProcesses: _excludedProcesses), categorizer: new Categorizer());
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Export today's activity",
@@ -536,6 +568,33 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             DatabaseStatusText.Text = $"Database backup failed: {ex.Message}";
+        }
+    }
+
+    private async void SaveExcludedProcessesButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var names = ExcludedProcessesText.Text
+                .Split(new[] { ',', ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(Categorizer.Normalize)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var serialized = JsonSerializer.Serialize(names.OrderBy(x => x).ToArray());
+            await _store.SetSettingAsync("privacy.excludedProcesses", serialized);
+            _excludedProcesses.Clear();
+            foreach (var name in names) _excludedProcesses.Add(name);
+            _lastWindow = GetTrackedForegroundWindow();
+            _tracker?.ForegroundChanged(_lastWindow, _clock.UtcNow);
+            UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
+            await RefreshSummaryAsync();
+            ExcludedProcessesStatusText.Text = names.Count == 0
+                ? "No excluded applications."
+                : $"{names.Count} applications excluded from app and category statistics.";
+        }
+        catch (Exception ex)
+        {
+            ExcludedProcessesStatusText.Text = $"Could not save exclusions: {ex.Message}";
         }
     }
 
