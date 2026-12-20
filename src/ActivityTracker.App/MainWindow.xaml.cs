@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly SqliteActivityStore _store = new(SqliteActivityStore.DefaultDatabasePath);
     private readonly List<ActivitySegment> _pending = [];
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly MonotonicClock _clock = new();
     private SessionTracker? _tracker;
@@ -35,7 +36,7 @@ public partial class MainWindow : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
     {
         var handle = new WindowInteropHelper(this).Handle;
-        _sessionNotifications = new WindowsSessionNotifications(handle,
+        _sessionNotifications = new WindowsSessionNotifications(handle, () => _clock.UtcNow,
             OnSessionLocked, OnSessionUnlocked, OnSystemSuspending, OnSystemResumed);
     }
 
@@ -165,10 +166,15 @@ public partial class MainWindow : Window
 
     private async Task SavePendingAsync()
     {
-        if (_pending.Count == 0) return;
-        var batch = _pending.ToArray();
-        await _store.SaveSegmentsAsync(batch);
-        _pending.RemoveRange(0, batch.Length);
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (_pending.Count == 0) return;
+            var batch = _pending.ToArray();
+            await _store.SaveSegmentsAsync(batch);
+            _pending.RemoveRange(0, batch.Length);
+        }
+        finally { _saveGate.Release(); }
     }
 
     private void UpdateCurrentWindow(WindowInfo? window)
