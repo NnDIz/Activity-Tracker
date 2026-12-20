@@ -12,7 +12,7 @@
         <Border Grid.Column="0" Background="#10182A" CornerRadius="18" Padding="18" Margin="0,0,18,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
-                    <TextBlock Text="ACTIVITY" FontSize="11" FontWeight="Bold" Foreground="#8198FF" CharacterSpacing="180"/>
+                    <TextBlock Text="ACTIVITY" FontSize="11" FontWeight="Bold" Foreground="#8198FF"/>
                     <TextBlock Text="TRACKER" FontSize="23" FontWeight="Bold" Margin="0,3,0,30"/>
                     <Border Background="#1B2945" CornerRadius="10" Padding="12" Margin="0,0,0,8">
                         <TextBlock Text="◈  Overview" FontSize="14" FontWeight="SemiBold"/>
