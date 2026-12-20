@@ -141,6 +141,7 @@ public partial class MainWindow : Window
         _timer.Stop();
         try
         {
+            while (_isTicking) await Task.Delay(50);
             _tracker?.Stop(DateTime.Now);
             await SavePendingAsync();
             await _store.DisposeAsync();
