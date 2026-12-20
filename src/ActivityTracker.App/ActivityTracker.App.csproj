@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>ActivityTracker.App</RootNamespace>
+    <AssemblyName>Activity Tracker</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ActivityTracker.Core\ActivityTracker.Core.csproj" />
+    <ProjectReference Include="..\ActivityTracker.Data\ActivityTracker.Data.csproj" />
+    <ProjectReference Include="..\ActivityTracker.Windows\ActivityTracker.Windows.csproj" />
+  </ItemGroup>
+</Project>
