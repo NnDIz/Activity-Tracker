@@ -241,7 +241,8 @@ public sealed class SqliteActivityStore : IAsyncDisposable
             await using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = fullPath,
-                Mode = SqliteOpenMode.ReadWriteCreate
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Pooling = false
             }.ToString());
             await destination.OpenAsync(cancellationToken).ConfigureAwait(false);
             source.BackupDatabase(destination);
