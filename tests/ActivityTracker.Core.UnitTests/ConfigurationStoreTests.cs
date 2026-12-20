@@ -88,7 +88,8 @@ public sealed class ConfigurationStoreTests
             await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = database,
-                Mode = SqliteOpenMode.ReadWriteCreate
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Pooling = false
             }.ToString()))
             {
                 await connection.OpenAsync();
