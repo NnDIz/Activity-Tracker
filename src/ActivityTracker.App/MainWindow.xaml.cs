@@ -51,9 +51,16 @@ public partial class MainWindow : Window
             _storeWindowTitles = bool.TryParse(
                 await _store.GetSettingAsync("privacy.storeWindowTitles"), out var enabled) && enabled;
             StoreWindowTitlesCheck.IsChecked = _storeWindowTitles;
-            StartupCheck.IsChecked = StartupManager.IsEnabled;
-            StartupStatusText.Text = StartupCheck.IsChecked == true ? "Starts automatically after sign-in." : "Startup is disabled.";
-            InitializeTrayIcon();
+            try
+            {
+                StartupCheck.IsChecked = StartupManager.IsEnabled;
+                StartupStatusText.Text = StartupCheck.IsChecked == true ? "Starts automatically after sign-in." : "Startup is disabled.";
+            }
+            catch (Exception ex)
+            {
+                StartupCheck.IsChecked = false;
+                StartupStatusText.Text = $"Startup setting unavailable: {ex.Message}";
+            }
 
             _tracker = new SessionTracker(TimeSpan.FromMinutes(5), segment => _pending.Add(segment));
             _lastWindow = GetTrackedForegroundWindow();
@@ -61,6 +68,8 @@ public partial class MainWindow : Window
             _tracker.Start(now, _lastWindow);
             _lastSaveUtc = now;
             _timer.Start();
+            try { InitializeTrayIcon(); }
+            catch (Exception ex) { StatusText.Text = $"Tracking (tray unavailable: {ex.Message})"; }
             PauseButton.IsEnabled = true;
             StatusText.Text = "Tracking";
             DatabaseStatusText.Text = $"Local database: {SqliteActivityStore.DefaultDatabasePath}";
@@ -423,7 +432,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StartupCheck.IsChecked = StartupManager.IsEnabled;
+            StartupCheck.IsChecked = !(StartupCheck.IsChecked == true);
             StartupStatusText.Text = ex.Message;
         }
     }
