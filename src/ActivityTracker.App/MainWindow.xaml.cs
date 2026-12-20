@@ -365,8 +365,13 @@ public partial class MainWindow : Window
     {
         if (_allowClose) return;
         e.Cancel = true;
+        if (_trayIcon is null)
+        {
+            _ = ExitApplicationAsync();
+            return;
+        }
         Hide();
-        _trayIcon?.ShowBalloonTip(1800, "Activity Tracker", "Tracking continues in the system tray.", System.Windows.Forms.ToolTipIcon.Info);
+        _trayIcon.ShowBalloonTip(1800, "Activity Tracker", "Tracking continues in the system tray.", System.Windows.Forms.ToolTipIcon.Info);
     }
 
     private void InitializeTrayIcon()
