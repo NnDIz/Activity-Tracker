@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private bool _storeWindowTitles;
     private readonly HashSet<string> _excludedProcesses = new(StringComparer.OrdinalIgnoreCase);
     private bool _isPaused;
+    private bool _isExcludedWindow;
     private bool _isTicking;
     private bool _isClosing;
     private bool _allowClose;
@@ -120,14 +121,34 @@ public partial class MainWindow : Window
         {
             var now = _clock.UtcNow;
             var rawWindow = WindowsActivityProbe.GetForegroundWindowInfo();
+            var excluded = IsExcluded(rawWindow);
             var current = ApplyPrivacy(rawWindow);
-            if (current != _lastWindow)
+            if (excluded != _isExcludedWindow)
             {
-                _lastWindow = current;
-                _tracker.ForegroundChanged(current, now);
+                _isExcludedWindow = excluded;
+                if (excluded)
+                {
+                    if (!_isPaused && !_tracker.IsPaused) _tracker.Pause(now);
+                    _lastWindow = null;
+                }
+                else
+                {
+                    _lastWindow = current;
+                    if (!_isPaused)
+                    {
+                        if (_tracker.IsPaused) _tracker.ResumeTracking(now);
+                        _tracker.ForegroundChanged(current, now);
+                    }
+                }
                 UpdateCurrentWindow(rawWindow);
             }
-            _tracker.Tick(now, WindowsActivityProbe.GetIdleDuration());
+            else if (!excluded && current != _lastWindow)
+            {
+                _lastWindow = current;
+                if (!_isPaused) _tracker.ForegroundChanged(current, now);
+                UpdateCurrentWindow(rawWindow);
+            }
+            if (!excluded && !_isPaused) _tracker.Tick(now, WindowsActivityProbe.GetIdleDuration());
             if (now - _lastSaveUtc >= TimeSpan.FromSeconds(30))
             {
                 _tracker.Flush(now);
@@ -144,12 +165,11 @@ public partial class MainWindow : Window
         finally { _isTicking = false; }
     }
 
-    private WindowInfo? ApplyPrivacy(WindowInfo? window)
-    {
-        if (window is null || _excludedProcesses.Contains(Categorizer.Normalize(window.ProcessName)))
-            return null;
-        return new WindowInfo(window.ProcessName, _storeWindowTitles ? window.Title : string.Empty);
-    }
+    private bool IsExcluded(WindowInfo? window) =>
+        window is not null && _excludedProcesses.Contains(Categorizer.Normalize(window.ProcessName));
+
+    private WindowInfo? ApplyPrivacy(WindowInfo? window) =>
+        window is null ? null : new WindowInfo(window.ProcessName, _storeWindowTitles ? window.Title : string.Empty);
 
     private WindowInfo? GetTrackedForegroundWindow() =>
         ApplyPrivacy(WindowsActivityProbe.GetForegroundWindowInfo());
@@ -166,9 +186,16 @@ public partial class MainWindow : Window
     {
         if (_tracker is null || _isPaused || _isClosing) return;
         _tracker.Unlocked(atUtc);
-        _lastWindow = GetTrackedForegroundWindow();
-        _tracker.ForegroundChanged(_lastWindow, atUtc);
-        StatusText.Text = "Tracking";
+        var rawWindow = WindowsActivityProbe.GetForegroundWindowInfo();
+        _isExcludedWindow = IsExcluded(rawWindow);
+        _lastWindow = ApplyPrivacy(rawWindow);
+        if (!_isExcludedWindow && !_isPaused)
+        {
+            if (_tracker.IsPaused) _tracker.ResumeTracking(atUtc);
+            _tracker.ForegroundChanged(_lastWindow, atUtc);
+        }
+        UpdateCurrentWindow(rawWindow);
+        StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
     }
 
     private void OnSystemSuspending(DateTime atUtc)
@@ -183,10 +210,16 @@ public partial class MainWindow : Window
     {
         if (_tracker is null || _isPaused || _isClosing) return;
         _tracker.Resumed(atUtc);
-        _lastWindow = GetTrackedForegroundWindow();
-        _tracker.ForegroundChanged(_lastWindow, atUtc);
-        StatusText.Text = "Tracking";
-        UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
+        var rawWindow = WindowsActivityProbe.GetForegroundWindowInfo();
+        _isExcludedWindow = IsExcluded(rawWindow);
+        _lastWindow = ApplyPrivacy(rawWindow);
+        if (!_isExcludedWindow && !_isPaused)
+        {
+            if (_tracker.IsPaused) _tracker.ResumeTracking(atUtc);
+            _tracker.ForegroundChanged(_lastWindow, atUtc);
+        }
+        StatusText.Text = _isExcludedWindow ? "Excluded application" : "Tracking";
+        UpdateCurrentWindow(rawWindow);
     }
 
     private async Task SavePendingSafelyAsync()
@@ -431,7 +464,7 @@ public partial class MainWindow : Window
         var now = _clock.UtcNow;
         if (!_isPaused)
         {
-            _tracker.Pause(now);
+            if (!_tracker.IsPaused) _tracker.Pause(now);
             await SavePendingAsync();
             _isPaused = true;
             PauseButton.Content = "Resume tracking";
@@ -441,15 +474,20 @@ public partial class MainWindow : Window
         }
         else
         {
-            _lastWindow = GetTrackedForegroundWindow();
-            _tracker.ResumeTracking(now);
-            _tracker.ForegroundChanged(_lastWindow, now);
+            var rawWindow = WindowsActivityProbe.GetForegroundWindowInfo();
+            _isExcludedWindow = IsExcluded(rawWindow);
+            _lastWindow = ApplyPrivacy(rawWindow);
             _isPaused = false;
+            if (!_isExcludedWindow)
+            {
+                if (_tracker.IsPaused) _tracker.ResumeTracking(now);
+                _tracker.ForegroundChanged(_lastWindow, now);
+            }
             PauseButton.Content = "Pause tracking";
             if (_trayPauseItem is not null) _trayPauseItem.Text = "Pause tracking";
             StatusText.Text = "Tracking";
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(110, 221, 187));
-            UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
+            UpdateCurrentWindow(rawWindow);
         }
     }
 
@@ -584,9 +622,19 @@ public partial class MainWindow : Window
             await _store.SetSettingAsync("privacy.excludedProcesses", serialized);
             _excludedProcesses.Clear();
             foreach (var name in names) _excludedProcesses.Add(name);
-            _lastWindow = GetTrackedForegroundWindow();
-            _tracker?.ForegroundChanged(_lastWindow, _clock.UtcNow);
-            UpdateCurrentWindow(WindowsActivityProbe.GetForegroundWindowInfo());
+            var rawWindow = WindowsActivityProbe.GetForegroundWindowInfo();
+            _isExcludedWindow = IsExcluded(rawWindow);
+            _lastWindow = ApplyPrivacy(rawWindow);
+            if (_tracker is not null && !_isPaused)
+            {
+                if (_isExcludedWindow && !_tracker.IsPaused) _tracker.Pause(_clock.UtcNow);
+                else if (!_isExcludedWindow)
+                {
+                    if (_tracker.IsPaused) _tracker.ResumeTracking(_clock.UtcNow);
+                    _tracker.ForegroundChanged(_lastWindow, _clock.UtcNow);
+                }
+            }
+            UpdateCurrentWindow(rawWindow);
             await RefreshSummaryAsync();
             ExcludedProcessesStatusText.Text = names.Count == 0
                 ? "No excluded applications."
