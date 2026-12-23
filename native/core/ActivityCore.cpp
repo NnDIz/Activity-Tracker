@@ -30,6 +30,10 @@ State SessionTracker::currentState() const noexcept {
 }
 
 void SessionTracker::start(TimePoint now, std::optional<WindowInfo> window) {
+    if (started_ && open_) {
+        now = normalize(now);
+        closeAt(now);
+    }
     lastAt_ = now;
     // A new run must not inherit transient state from a previous run.
     started_ = true;
@@ -135,7 +139,14 @@ void SessionTracker::apply(TimePoint at) {
             }
             return true;
         }();
-        if (nextState == currentState_ && sameProcess) return;
+        if (nextState == currentState_ && sameProcess) {
+            // Keep one duration segment per process/state, but refresh optional metadata.
+            // A later flush then persists the latest title instead of a stale first title.
+            currentTitle_ = nextState == State::Active && window_
+                ? std::optional<std::string>(window_->title)
+                : std::nullopt;
+            return;
+        }
         closeAt(at);
     }
 
