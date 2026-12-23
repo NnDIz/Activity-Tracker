@@ -279,10 +279,10 @@ struct ActivityWebViewHost::Impl {
         return result;
     }
 
-    void exportCsv(const std::string& command, const std::string& period) {
+    bool exportCsv(const std::string& command, const std::string& period) {
         using namespace activity;
         const auto path = chooseCsvPath(command == "export.timeline" ? L"activity-timeline.csv" : L"activity-report.csv");
-        if (path.empty()) return;
+        if (path.empty()) return false;
         const auto now = Clock::now();
         const std::time_t nowTime = Clock::to_time_t(now);
         std::tm today{};
@@ -307,8 +307,11 @@ struct ActivityWebViewHost::Impl {
         if (command == "export.timeline") {
             writeRow({"Дата", "Начало", "Окончание", "Состояние", "Приложение", "Продолжительность, сек"});
             for (const auto& segment : segments) {
-                const auto startTime = Clock::to_time_t(segment.start);
-                const auto endTime = Clock::to_time_t(segment.end);
+                const auto clippedStart = std::max(segment.start, from);
+                const auto clippedEnd = std::min(segment.end, now);
+                if (clippedEnd <= clippedStart) continue;
+                const auto startTime = Clock::to_time_t(clippedStart);
+                const auto endTime = Clock::to_time_t(clippedEnd);
                 std::tm startParts{}, endParts{};
                 localtime_s(&startParts, &startTime);
                 localtime_s(&endParts, &endTime);
@@ -319,15 +322,18 @@ struct ActivityWebViewHost::Impl {
                 const char* state = segment.state == State::Active ? "Активность" :
                     segment.state == State::Idle ? "Бездействие" :
                     segment.state == State::Locked ? "Заблокировано" : "Сон";
-                const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(segment.duration()).count();
+                const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(clippedEnd - clippedStart).count();
                 writeRow({date, start, end, state, segment.processName.value_or(""), std::to_string(seconds)});
             }
         } else {
             Categorizer categorizer;
             std::map<std::string, std::chrono::milliseconds> totals;
             for (const auto& segment : segments) {
-                if (segment.state == State::Active && segment.processName && !segment.processName->empty())
-                    totals[*segment.processName] += std::chrono::duration_cast<std::chrono::milliseconds>(segment.duration());
+                if (segment.state != State::Active || !segment.processName || segment.processName->empty()) continue;
+                const auto clippedStart = std::max(segment.start, from);
+                const auto clippedEnd = std::min(segment.end, now);
+                if (clippedEnd > clippedStart)
+                    totals[*segment.processName] += std::chrono::duration_cast<std::chrono::milliseconds>(clippedEnd - clippedStart);
             }
             writeRow({"Приложение", "Категория", "Активное время, сек"});
             std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked(totals.begin(), totals.end());
@@ -340,6 +346,7 @@ struct ActivityWebViewHost::Impl {
         }
         file.flush();
         if (!file) throw std::runtime_error("Ошибка записи CSV-файла");
+        return true;
     }
 
     void handle(const json& message) {
@@ -375,8 +382,8 @@ struct ActivityWebViewHost::Impl {
                 const auto period = payload.value("period", std::string("today"));
                 if (period != "today" && period != "week" && period != "month")
                     throw std::invalid_argument("Недопустимый период экспорта");
-                exportCsv(type, period);
-                reply(id, json{{"exported", true}});
+                const bool exported = exportCsv(type, period);
+                reply(id, json{{"exported", exported}, {"cancelled", !exported}});
             } else {
                 fail(id, "Эта команда пока не реализована.");
             }
