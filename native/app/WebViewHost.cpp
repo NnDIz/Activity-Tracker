@@ -8,6 +8,7 @@
 #include "WebViewHost.hpp"
 #include "../core/ActivityDatabase.hpp"
 #include "../core/Categorizer.hpp"
+#include "../core/Analytics.hpp"
 #include "../core/CsvExporter.hpp"
 #include <windows.h>
 #include <unknwn.h>
@@ -129,6 +130,32 @@ struct ActivityWebViewHost::Impl {
         if (tracker) tracker->flush(now); // Persist the currently open interval before querying.
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
+        const auto analytics = AnalyticsCalculator::compute(segments, from, now);
+        const auto previousFrom = from - (now - from);
+        const auto previousSegments = database.load(previousFrom, from);
+        const auto previousAnalytics = AnalyticsCalculator::compute(previousSegments, previousFrom, from);
+        const auto activeChange = AnalyticsCalculator::percentChange(analytics.active, previousAnalytics.active);
+        const auto productiveChange = AnalyticsCalculator::percentChange(analytics.productive, previousAnalytics.productive);
+        const auto percentLabel = [](const std::optional<double>& value) -> json {
+            if (!value) return nullptr;
+            return std::round(*value * 10.0) / 10.0;
+        };
+        json categoryBreakdown = json::array();
+        for (const auto& [category, duration] : analytics.byCategory) {
+            categoryBreakdown.push_back({{"category", category}, {"durationMs", duration.count()},
+                {"time", durationLabel(duration)}});
+        }
+        json heatmap = json::array();
+        for (const auto& day : analytics.heatmap) {
+            json hours = json::array();
+            for (const auto duration : day) hours.push_back(duration.count());
+            heatmap.push_back(std::move(hours));
+        }
+        json hourlyAnalytics = json::array();
+        for (int hour = 0; hour < 24; ++hour) {
+            hourlyAnalytics.push_back({{"hour", hour}, {"label", (hour < 10 ? "0" : "") + std::to_string(hour)},
+                {"durationMs", analytics.byHour[static_cast<std::size_t>(hour)].count()}});
+        }
         std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0}, productive{0};
         std::map<std::string, std::pair<std::string, std::chrono::milliseconds>> appTimes;
         std::size_t activeSessions = 0;
@@ -289,6 +316,13 @@ struct ActivityWebViewHost::Impl {
             {"apps", std::move(apps)}, {"hourly", std::move(hourly)},
             {"daily", std::move(daily)}, {"timeline", std::move(timeline)},
             {"timelineCount", segments.size()},
+            {"categoryBreakdown", std::move(categoryBreakdown)},
+            {"heatmap", std::move(heatmap)},
+            {"peakHour", analytics.peakHour ? json(*analytics.peakHour) : json(nullptr)},
+            {"comparison", {{"activePercent", percentLabel(activeChange)},
+                            {"productivePercent", percentLabel(productiveChange)},
+                            {"previousActive", durationLabel(previousAnalytics.active)},
+                            {"previousProductive", durationLabel(previousAnalytics.productive)}}},
             {"details", {{"active", "Сумма сохранённых активных сегментов"},
                          {"idle", "Сумма сохранённых периодов бездействия"},
                          {"apps", "Уникальные имена процессов"},
