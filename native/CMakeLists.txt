@@ -12,6 +12,7 @@ add_library(activity_core
     core/Categorizer.cpp
     core/CsvExporter.cpp
     core/ActivityDatabase.cpp
+    core/Analytics.cpp
 )
 target_include_directories(activity_core PUBLIC core)
 target_link_libraries(activity_core PUBLIC unofficial::sqlite3::sqlite3)
