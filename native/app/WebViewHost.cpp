@@ -18,6 +18,7 @@
 #include <fstream>
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <ctime>
 #include <cwchar>
 #include <map>
@@ -273,9 +274,12 @@ struct ActivityWebViewHost::Impl {
                                       IID_PPV_ARGS(&dialog));
         if (FAILED(hr) || !dialog) throw std::runtime_error("Не удалось открыть диалог сохранения файла");
         COMDLG_FILTERSPEC filters[] = {{L"CSV-файлы", L"*.csv"}, {L"Все файлы", L"*.*"}};
-        dialog->SetFileTypes(2, filters);
-        dialog->SetDefaultExtension(L"csv");
-        dialog->SetFileName(suggestedName);
+        hr = dialog->SetFileTypes(2, filters);
+        if (FAILED(hr)) throw std::runtime_error("Не удалось настроить фильтр CSV-файлов");
+        hr = dialog->SetDefaultExtension(L"csv");
+        if (FAILED(hr)) throw std::runtime_error("Не удалось задать расширение CSV");
+        hr = dialog->SetFileName(suggestedName);
+        if (FAILED(hr)) throw std::runtime_error("Не удалось задать имя файла");
         hr = dialog->Show(parent);
         if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {};
         if (FAILED(hr)) throw std::runtime_error("Не удалось сохранить CSV-файл");
