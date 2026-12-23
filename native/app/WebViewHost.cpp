@@ -121,7 +121,6 @@ struct ActivityWebViewHost::Impl {
         }
 
         if (tracker) tracker->flush(now); // Persist the currently open interval before querying.
-        if (tracker) tracker->flush(now);
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
         std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0}, productive{0};
@@ -145,6 +144,9 @@ struct ActivityWebViewHost::Impl {
                 lastActiveEnd = clippedEnd;
                 if (segment.processName && !segment.processName->empty()) {
                     appTimes[*segment.processName] += duration;
+                    const auto category = categorizer.categorize(segment.processName, segment.title);
+                    if (category == Categories::Work || category == Categories::Study || category == Categories::Programming)
+                        productive += duration;
                 }
                 break;
             case State::Idle: idle += duration; inActive = false; break;
@@ -294,6 +296,7 @@ struct ActivityWebViewHost::Impl {
         TimePoint from = todayStart;
         if (period == "week") { today.tm_mday -= 6; from = Clock::from_time_t(std::mktime(&today)); }
         else if (period == "month") { today.tm_mday -= 29; from = Clock::from_time_t(std::mktime(&today)); }
+        if (tracker) tracker->flush(now);
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
