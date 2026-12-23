@@ -76,7 +76,9 @@ Turn Activity Tracker into a complete Windows desktop application with a native 
 - [x] HTML/CSS/JS data views, empty/error states and responsive layout.
 - [ ] Complete parity with legacy .NET behavior beyond the now-persisted process exclusions and manual category overrides.
 - [x] Add persisted retention preference and clear-all history command.
-- [ ] Implement goals, selective deletion/backup, tray, installer, updater and rollback.
+- [x] Add persisted process exclusions and manual category overrides to settings and analytics.
+- [x] Add a Windows notification-area icon with restore, pause/resume and exit controls.
+- [ ] Implement goals, selective deletion/backup, installer, updater and rollback.
 - [ ] Add automated UI/integration tests and validate on real Windows hardware at 100–200% DPI.
 - [x] Linux native CI and .NET Release build/tests pass after settings changes; Windows native CI is still running.
 
