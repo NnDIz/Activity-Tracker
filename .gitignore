@@ -7,7 +7,13 @@ obj/
 build/
 out/
 cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+Testing/
 node_modules/
+packages/
+vcpkg/
+vcpkg_installed/
 dist/
 
 # Local activity data, exports and logs (never commit personal usage history)
@@ -21,6 +27,12 @@ logs/
 *.db-shm
 *.sqlite-wal
 *.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-journal
+*.sqlite-journal
+*.sqlite3-journal
+*.log
 
 # IDE state
 .idea/
