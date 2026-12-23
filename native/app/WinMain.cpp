@@ -12,6 +12,9 @@
 #include <string>
 #include <filesystem>
 #include <cstdlib>
+#include <stdexcept>
+#include <chrono>
+#include <objbase.h>
 #include "WebViewHost.hpp"
 #include "../core/ActivityCore.hpp"
 #include "../core/ActivityDatabase.hpp"
@@ -71,7 +74,7 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
             SetTimer(hwnd, kSamplerTimer, kSamplerIntervalMs, nullptr);
             sampleActivity();
-            ActivityWebViewHost::instance().initialize(hwnd, localDataDirectory());
+            ActivityWebViewHost::instance().initialize(hwnd, localDataDirectory(), g_tracker.get());
         } catch (const std::exception&) {
             MessageBoxW(hwnd, L"Не удалось инициализировать локальное хранилище Activity Tracker.", L"Activity Tracker", MB_ICONERROR | MB_OK);
             return -1;
