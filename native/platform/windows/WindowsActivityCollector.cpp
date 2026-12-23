@@ -71,7 +71,7 @@ std::optional<WindowInfo> WindowsActivityCollector::foregroundWindow(bool includ
         const int titleLength = GetWindowTextLengthW(window);
         if (titleLength > 0) {
             const int capacity = (titleLength > 4096 ? 4096 : titleLength) + 1;
-            std::vector<wchar_t> titleBuffer(static_cast<std::size_t>(capacity), L'\\0');
+            std::vector<wchar_t> titleBuffer(static_cast<std::size_t>(capacity), L'\0');
             const int copied = GetWindowTextW(window, titleBuffer.data(), capacity);
             if (copied > 0) title.assign(titleBuffer.data(), static_cast<std::size_t>(copied));
         }
