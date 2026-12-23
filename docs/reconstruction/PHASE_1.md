@@ -77,9 +77,9 @@ Turn Activity Tracker into a complete Windows desktop application with a native 
 - [ ] Complete parity with legacy .NET behavior, including persistent exclusions, editable category rules and saved settings.
 - [ ] Implement goals, retention controls, deletion/backup, tray, installer, updater and rollback.
 - [ ] Add automated UI/integration tests and validate on real Windows hardware at 100–200% DPI.
-- [ ] Confirm latest Windows and Linux native CI after the latest analytics/UI integration changes.
+- [x] Confirm latest Windows and Linux native CI after the latest analytics/UI integration changes.
 
-The checked items indicate code has been added to this branch; they do not imply release acceptance or successful testing on every commit. See the latest GitHub Actions runs for current validation status.
+The checked items indicate code has been added to this branch; they do not imply release acceptance or successful testing on every commit. The current head `32e8eed4d2c6c92d5ee594a274c45a14f520351b` passed native C++ build/tests on Windows and Linux, UI JavaScript syntax checks on both platforms, and the .NET Release build/test workflow. Real-device validation remains outstanding.
 
 ## Progress update (2026-12-23)
 
@@ -92,7 +92,7 @@ Implemented in this branch:
 - CI checks JavaScript syntax and builds/tests the native core on Windows and Linux.
 - Git ignore rules exclude local activity databases, logs, exports and build output.
 
-The native core and WebView2 host compiled successfully on an earlier commit in this branch. That result does not validate later analytics and structural-audit changes. The current head must pass its own Windows/Linux workflow. The UI is syntax-checked but has not yet been visually exercised inside a real WebView2 host.
+The current branch head has passed its own Windows and Linux native build/test workflow and the .NET Release build/test workflow. The UI JavaScript syntax check also passed on both platforms. The UI has not yet been visually exercised inside a real WebView2 host.
 
 
 ## Desktop host implementation update (2026-12-23)
@@ -109,7 +109,7 @@ Added the first Windows desktop-host implementation slice on the reconstruction 
 - WebView2 SDK is pinned to Microsoft.Web.WebView2 1.0.4402.50 in the Windows CI setup; nlohmann-json is added through the vcpkg manifest.
 
 Remaining limitations after the later analytics integration:
-- The latest native CI run must pass after the structural-audit fixes; earlier green runs do not validate later commits.
+- The latest native CI run passed on the current branch head: Windows and Linux configure, build and test steps all succeeded.
 - The UI is syntax-checked but still needs visual and interaction testing inside the actual WebView2 host.
 - Session collection is timer-based (one-second sampling); missed very short foreground switches are possible. The current open segment is checkpointed to SQLite every 60 seconds and on statistics reads/shutdown, bounding normal crash-related loss to roughly one minute.
 - Persistent user-defined category rules, exclusions, goals, retention/deletion, tray integration, installer and updater are not implemented.
@@ -132,6 +132,7 @@ A full pass over the current branch found and corrected additional edge cases:
 - Native test assertions use a project-local check macro so Release builds do not compile the checks away.
 - The SQLite compatibility test verifies that a newer schema version is rejected without being downgraded.
 - CI now explicitly configures x64 on Windows and pins the x64 vcpkg triplets.
+- The current head passed native C++ build/tests on Windows and Linux, UI JavaScript syntax checks on both platforms, and the .NET Release build/test workflow.
 - Git ignore rules cover SQLite WAL/SHM sidecars and downloaded native dependency directories.
 - Dashboard labels were corrected where the actual data is a daily total rather than a 7×24 heatmap; timeline count now distinguishes displayed rows from total rows.
 
