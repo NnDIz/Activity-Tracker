@@ -255,6 +255,15 @@ int main() {
 
             CHECK(db.deleteBefore(at(3)) == 1);
             CHECK(db.load(at(0), at(10)).size() == 1);
+            CHECK(db.segmentCount() == 1);
+            CHECK(!db.getSetting("retentionDays").has_value());
+            db.setSetting("retentionDays", "90");
+            CHECK(db.getSetting("retentionDays") == std::optional<std::string>("90"));
+            db.setSetting("retentionDays", "30");
+            CHECK(db.getSetting("retentionDays") == std::optional<std::string>("30"));
+            CHECK(db.clearAll() == 1);
+            CHECK(db.segmentCount() == 0);
+            CHECK(db.getSetting("retentionDays") == std::optional<std::string>("30"));
         }
         std::filesystem::remove(path, ec);
         std::filesystem::remove(path.string() + "-wal", ec);
