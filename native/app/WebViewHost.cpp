@@ -594,10 +594,10 @@ void ActivityWebViewHost::reportTrackingFailure(const std::wstring& message) {
     impl_->trackingFaulted = true;
     if (impl_->webview) {
         const auto utf8 = toUtf8(message.c_str());
-        impl_->post(json{{"version", 1}, {"type", "host.error"},
-                         {"payload", {{"message", utf8.empty() ? "Сбор активности остановлен из-за ошибки." : utf8}}}});
         impl_->post(json{{"version", 1}, {"type", "tracking.state"},
                          {"payload", {{"tracking", false}, {"faulted", true}, {"version", "0.1.0"}}}});
+        impl_->post(json{{"version", 1}, {"type", "host.error"},
+                         {"payload", {{"message", utf8.empty() ? "Сбор активности остановлен из-за ошибки." : utf8}}}});
     } else {
         impl_->showHostError(message.c_str());
     }
