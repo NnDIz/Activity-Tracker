@@ -28,6 +28,12 @@ jobs:
         with:
           vcpkgDirectory: '${{ github.workspace }}/vcpkg'
           vcpkgJsonGlob: 'vcpkg.json'
+      - name: Install native dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: vcpkg install --triplet x64-windows
+      - name: Install native dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: vcpkg install --triplet x64-linux
       - name: Configure (Windows)
         if: runner.os == 'Windows'
         run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
