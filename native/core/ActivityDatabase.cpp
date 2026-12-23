@@ -161,15 +161,20 @@ void ActivityDatabase::appendBatch(const std::vector<Segment>& segments) {
         auto* stmt = statement.get();
         for (const auto& segment : segments) {
             if (segment.end <= segment.start) throw std::invalid_argument("activity segment end must be after start");
-            sqlite3_bind_int64(stmt, 1, toMilliseconds(segment.start));
-            sqlite3_bind_int64(stmt, 2, toMilliseconds(segment.end));
-            sqlite3_bind_text(stmt, 3, stateName(segment.state), -1, SQLITE_STATIC);
+            int bindRc = sqlite3_bind_int64(stmt, 1, toMilliseconds(segment.start));
+            if (bindRc != SQLITE_OK) fail(impl_->db, "bind segment start", bindRc);
+            bindRc = sqlite3_bind_int64(stmt, 2, toMilliseconds(segment.end));
+            if (bindRc != SQLITE_OK) fail(impl_->db, "bind segment end", bindRc);
+            bindRc = sqlite3_bind_text(stmt, 3, stateName(segment.state), -1, SQLITE_STATIC);
+            if (bindRc != SQLITE_OK) fail(impl_->db, "bind segment state", bindRc);
             bindText(impl_->db, stmt, 4, segment.processName);
             bindText(impl_->db, stmt, 5, segment.title);
             const int rc = sqlite3_step(stmt);
             if (rc != SQLITE_DONE) fail(impl_->db, "insert activity segment", rc);
-            sqlite3_reset(stmt);
-            sqlite3_clear_bindings(stmt);
+            const int resetRc = sqlite3_reset(stmt);
+            if (resetRc != SQLITE_OK) fail(impl_->db, "reset insert statement", resetRc);
+            const int clearRc = sqlite3_clear_bindings(stmt);
+            if (clearRc != SQLITE_OK) fail(impl_->db, "clear insert bindings", clearRc);
         }
         execute(impl_->db, "COMMIT;");
     } catch (...) {
@@ -184,8 +189,10 @@ std::vector<Segment> ActivityDatabase::load(TimePoint from, TimePoint to) const 
         "SELECT start_ms,end_ms,state,process_name,window_title FROM activity_segments "
         "WHERE end_ms>? AND start_ms<? ORDER BY start_ms,id;");
     auto* stmt = statement.get();
-    sqlite3_bind_int64(stmt, 1, toMilliseconds(from));
-    sqlite3_bind_int64(stmt, 2, toMilliseconds(to));
+    int bindRc = sqlite3_bind_int64(stmt, 1, toMilliseconds(from));
+    if (bindRc != SQLITE_OK) fail(impl_->db, "bind range start", bindRc);
+    bindRc = sqlite3_bind_int64(stmt, 2, toMilliseconds(to));
+    if (bindRc != SQLITE_OK) fail(impl_->db, "bind range end", bindRc);
 
     std::vector<Segment> result;
     for (;;) {
@@ -207,7 +214,8 @@ std::vector<Segment> ActivityDatabase::load(TimePoint from, TimePoint to) const 
 
 std::size_t ActivityDatabase::deleteBefore(TimePoint cutoff) {
     Statement statement(impl_->db, "DELETE FROM activity_segments WHERE end_ms<=?;");
-    sqlite3_bind_int64(statement.get(), 1, toMilliseconds(cutoff));
+    const int bindRc = sqlite3_bind_int64(statement.get(), 1, toMilliseconds(cutoff));
+    if (bindRc != SQLITE_OK) fail(impl_->db, "bind retention cutoff", bindRc);
     const int rc = sqlite3_step(statement.get());
     if (rc != SQLITE_DONE) fail(impl_->db, "delete old activity segments", rc);
     return static_cast<std::size_t>(sqlite3_changes(impl_->db));
