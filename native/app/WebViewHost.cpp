@@ -13,6 +13,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <cwchar>
 #include <map>
 #include <set>
@@ -87,10 +88,22 @@ struct ActivityWebViewHost::Impl {
     json statistics(const std::string& period) {
         using namespace activity;
         const auto now = Clock::now();
-        TimePoint from = now - std::chrono::hours(24);
-        if (period == "week") from = now - std::chrono::hours(24 * 7);
-        else if (period == "month") from = now - std::chrono::hours(24 * 30);
-        else if (period != "today") throw std::invalid_argument("Недопустимый период статистики");
+        TimePoint from{};
+        if (period == "today") {
+            const std::time_t localNow = Clock::to_time_t(now);
+            std::tm localParts{};
+            localtime_s(&localParts, &localNow);
+            localParts.tm_hour = 0;
+            localParts.tm_min = 0;
+            localParts.tm_sec = 0;
+            from = Clock::from_time_t(std::mktime(&localParts));
+        } else if (period == "week") {
+            from = now - std::chrono::hours(24 * 7);
+        } else if (period == "month") {
+            from = now - std::chrono::hours(24 * 30);
+        } else {
+            throw std::invalid_argument("Недопустимый период статистики");
+        }
 
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
@@ -98,13 +111,18 @@ struct ActivityWebViewHost::Impl {
         std::map<std::string, std::chrono::milliseconds> appTimes;
         std::size_t activeSessions = 0;
         bool inActive = false;
+        TimePoint lastActiveEnd{};
         for (const auto& segment : segments) {
-            const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(segment.duration());
+            const auto clippedStart = std::max(segment.start, from);
+            const auto clippedEnd = std::min(segment.end, now);
+            if (clippedEnd <= clippedStart) continue;
+            const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(clippedEnd - clippedStart);
             switch (segment.state) {
             case State::Active:
                 active += duration;
-                if (!inActive) ++activeSessions;
+                if (!inActive || clippedStart > lastActiveEnd + std::chrono::minutes(1)) ++activeSessions;
                 inActive = true;
+                lastActiveEnd = clippedEnd;
                 if (segment.processName && !segment.processName->empty()) appTimes[*segment.processName] += duration;
                 break;
             case State::Idle: idle += duration; inActive = false; break;
