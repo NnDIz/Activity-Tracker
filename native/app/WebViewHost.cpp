@@ -752,6 +752,12 @@ void ActivityWebViewHost::resize(int width, int height) {
     RECT bounds{0, 0, width, height};
     impl_->controller->put_Bounds(bounds);
 }
+void ActivityWebViewHost::notifyTrackingState() {
+    if (!impl_ || impl_->shuttingDown) return;
+    impl_->post(json{{"version", 1}, {"type", "tracking.state"},
+        {"payload", {{"tracking", impl_->isTracking()}, {"faulted", impl_->trackingFaulted}}}});
+}
+
 void ActivityWebViewHost::reportTrackingFailure(const std::wstring& message) {
     impl_->trackingFaulted = true;
     if (impl_->webview) {
