@@ -88,6 +88,10 @@ async function loadSettings() {
         if (count) count.textContent = String(data.storedSegments ?? 0);
         const clear = $("#clearHistory");
         if (clear) clear.disabled = false;
+        const createBackup = $("#createBackup");
+        if (createBackup) createBackup.disabled = false;
+        const restoreBackup = $("#restoreBackup");
+        if (restoreBackup) restoreBackup.disabled = false;
         const excluded = $("#excludedProcesses");
         if (excluded) { excluded.value = Array.isArray(data.excludedProcesses) ? data.excludedProcesses.join("\n") : ""; excluded.disabled = false; }
         const manual = $("#manualCategories");
@@ -126,6 +130,34 @@ $("#saveAppRules")?.addEventListener("click",async()=>{
         showSuccess("Правила приложений сохранены.");
         if(lastStats)renderStats(await send("stats.get",{period:currentPeriod}));
     }catch(error){showError(error);}finally{button.disabled=false;}
+});
+$("#createBackup")?.addEventListener("click",async()=>{
+    const button=$("#createBackup"),status=$("#backupStatus"),integrity=$("#backupIntegrity");
+    button.disabled=true;status.textContent="Создание и проверка копии…";integrity.textContent="Проверка";
+    try{
+        const result=await send("backup.create");
+        if(result.cancelled){status.textContent="Создание копии отменено.";integrity.textContent="—";return;}
+        status.textContent="Резервная копия создана и проверена: "+String(result.fileName||"файл")+". Записей: "+String(result.storedSegments??0)+".";
+        integrity.textContent="Проверена";
+        showSuccess("Резервная копия успешно создана.");
+    }catch(error){status.textContent="Не удалось создать резервную копию.";integrity.textContent="Ошибка";showError(error);}
+    finally{button.disabled=false;}
+});
+$("#restoreBackup")?.addEventListener("click",async()=>{
+    if(!window.confirm("Восстановить данные из резервной копии? Текущая история и настройки будут заменены содержимым выбранного файла."))return;
+    const button=$("#restoreBackup"),status=$("#backupStatus"),integrity=$("#backupIntegrity");
+    button.disabled=true;status.textContent="Проверка копии и восстановление…";integrity.textContent="Проверка";
+    try{
+        const result=await send("backup.restore");
+        if(result.cancelled){status.textContent="Восстановление отменено.";integrity.textContent="—";return;}
+        status.textContent="Данные восстановлены. Записей: "+String(result.storedSegments??0)+".";
+        integrity.textContent=result.integrity==="ok"?"Целостность OK":"Не подтверждена";
+        if(result.integrity!=="ok")throw new Error("После восстановления проверка целостности не подтвердила базу данных.");
+        showSuccess("Резервная копия восстановлена.");
+        await loadSettings();
+        renderStats(await send("stats.get",{period:currentPeriod}));
+    }catch(error){status.textContent="Восстановление не выполнено.";integrity.textContent="Ошибка";showError(error);}
+    finally{button.disabled=false;}
 });
 $("#clearHistory")?.addEventListener("click",async()=>{if(!window.confirm("Удалить всю историю активности? Это действие нельзя отменить."))return;const button=$("#clearHistory");button.disabled=true;try{const data=await send("history.clear");$("#storedSegments").textContent=String(data.storedSegments??0);showSuccess("История очищена. Удалено записей: "+String(data.deletedSegments??0)+".");if(lastStats)renderStats(await send("stats.get",{period:currentPeriod}));}catch(error){showError(error);}finally{button.disabled=false;}});
 $("#trackingToggle").addEventListener("click",async()=>{if(!hostReady)return;try{const result=await send(tracking?"tracking.pause":"tracking.resume");tracking=Boolean(result.tracking);setConnection(true,result.version);}catch(error){showError(error);}});
