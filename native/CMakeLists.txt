@@ -63,6 +63,20 @@ if(WIN32)
             "$<TARGET_FILE_DIR:activity_tracker>/ui"
         VERBATIM
     )
+
+    # Deploy runtime DLLs from the selected vcpkg triplet beside the executable.
+    set(VCPKG_RUNTIME_BIN "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin")
+    if(EXISTS "${VCPKG_RUNTIME_BIN}")
+        file(GLOB VCPKG_RUNTIME_DLLS "${VCPKG_RUNTIME_BIN}/*.dll")
+        if(VCPKG_RUNTIME_DLLS)
+            add_custom_command(TARGET activity_tracker POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${VCPKG_RUNTIME_DLLS}
+                    "$<TARGET_FILE_DIR:activity_tracker>"
+                VERBATIM
+            )
+        endif()
+    endif()
 endif()
 
 add_executable(activity_core_tests
