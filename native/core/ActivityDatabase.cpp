@@ -92,24 +92,50 @@ struct ActivityDatabase::Impl {
             db = nullptr;
             throw std::runtime_error("Unable to open activity database: " + message);
         }
-        sqlite3_busy_timeout(db, 5000);
-        execute(db, "PRAGMA foreign_keys=ON;");
-        execute(db, "PRAGMA journal_mode=WAL;");
-        execute(db, "PRAGMA synchronous=NORMAL;");
-        execute(db,
-            "CREATE TABLE IF NOT EXISTS activity_segments ("
-            "id INTEGER PRIMARY KEY,"
-            "start_ms INTEGER NOT NULL,"
-            "end_ms INTEGER NOT NULL CHECK(end_ms > start_ms),"
-            "state TEXT NOT NULL CHECK(state IN ('active','idle','locked','sleep')),"
-            "process_name TEXT NULL,"
-            "window_title TEXT NULL"
-            ");"
-            "CREATE INDEX IF NOT EXISTS idx_activity_segments_start ON activity_segments(start_ms);"
-            "CREATE INDEX IF NOT EXISTS idx_activity_segments_end ON activity_segments(end_ms);"
-            "CREATE INDEX IF NOT EXISTS idx_activity_segments_process ON activity_segments(process_name,start_ms);"
-            "PRAGMA user_version=1;"
-        );
+        try {
+            const int timeoutRc = sqlite3_busy_timeout(db, 5000);
+            if (timeoutRc != SQLITE_OK) fail(db, "set busy timeout", timeoutRc);
+            execute(db, "PRAGMA foreign_keys=ON;");
+            execute(db, "PRAGMA journal_mode=WAL;");
+            execute(db, "PRAGMA synchronous=NORMAL;");
+
+            int schemaVersion = 0;
+            {
+                Statement versionQuery(db, "PRAGMA user_version;");
+                const int versionRc = sqlite3_step(versionQuery.get());
+                if (versionRc != SQLITE_ROW) fail(db, "read schema version", versionRc);
+                schemaVersion = sqlite3_column_int(versionQuery.get(), 0);
+            }
+            if (schemaVersion > 1) {
+                throw std::runtime_error("Activity database was created by a newer application version");
+            }
+
+            execute(db, "BEGIN IMMEDIATE;");
+            try {
+                execute(db,
+                    "CREATE TABLE IF NOT EXISTS activity_segments ("
+                    "id INTEGER PRIMARY KEY,"
+                    "start_ms INTEGER NOT NULL,"
+                    "end_ms INTEGER NOT NULL CHECK(end_ms > start_ms),"
+                    "state TEXT NOT NULL CHECK(state IN ('active','idle','locked','sleep')),"
+                    "process_name TEXT NULL,"
+                    "window_title TEXT NULL"
+                    ");"
+                    "CREATE INDEX IF NOT EXISTS idx_activity_segments_start ON activity_segments(start_ms);"
+                    "CREATE INDEX IF NOT EXISTS idx_activity_segments_end ON activity_segments(end_ms);"
+                    "CREATE INDEX IF NOT EXISTS idx_activity_segments_process ON activity_segments(process_name,start_ms);"
+                );
+                if (schemaVersion == 0) execute(db, "PRAGMA user_version=1;");
+                execute(db, "COMMIT;");
+            } catch (...) {
+                try { execute(db, "ROLLBACK;"); } catch (...) {}
+                throw;
+            }
+        } catch (...) {
+            if (db) sqlite3_close(db);
+            db = nullptr;
+            throw;
+        }
     }
 
     ~Impl() { if (db) sqlite3_close(db); }
