@@ -23,8 +23,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check UI JavaScript syntax
         run: node --check ui/app.js
-      - name: Configure
-        run: cmake -S native -B build/native
+      - name: Set up vcpkg and native dependencies
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
+          vcpkgJsonGlob: 'vcpkg.json'
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: Build
         run: cmake --build build/native --config Release
       - name: Test
