@@ -39,12 +39,16 @@ Error:
 - UI → host: `ui.ready`
 - Host → UI: `host.ready` with `tracking` and `version`
 - UI → host: `stats.get` with period `today | week | month`
+  - Host response payload: `active`, `idle`, `appCount`, `averageSession`, `work` (productive time), `locked`, `sleep`, `topApps[]`, `apps[]`, `hourly[]`, `daily[]`, `timeline[]`, `timelineCount`.
+  - `apps[]` contains process name, built-in category, active duration and share of active time.
+  - `hourly[]` contains local-hour buckets for today; `daily[]` contains local-calendar-day buckets for the selected period.
+  - `timeline[]` contains the latest 500 clipped segments; `timelineCount` is the full segment count for the selected period.
 - UI → host: `tracking.pause`, `tracking.resume`
 - Host → UI: `tracking.state`
-- UI → host: `export.timeline`, `export.report`
+- UI → host: `export.timeline`, `export.report` with optional period `today | week | month`; both open a native CSV save dialog and write UTF-8-with-BOM semicolon-separated files.
 - UI → host: `categories.open`, `goals.create`
 
-Not all commands are implemented yet. The host must reject unsupported commands with a structured error; it must never silently simulate success.
+`ui.ready`, `stats.get`, `tracking.pause`, `tracking.resume`, `export.timeline` and `export.report` are implemented. `categories.open` and `goals.create` remain unsupported and must return a structured error; the UI keeps these actions disabled until their native handlers exist. The host must never silently simulate success.
 
 ## Security requirements
 
