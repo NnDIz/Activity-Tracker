@@ -24,6 +24,10 @@ public:
     void appendBatch(const std::vector<Segment>& segments);
     [[nodiscard]] std::vector<Segment> load(TimePoint from, TimePoint to) const;
     std::size_t deleteBefore(TimePoint cutoff);
+    std::size_t clearAll();
+    [[nodiscard]] std::size_t segmentCount() const;
+    [[nodiscard]] std::optional<std::string> getSetting(const std::string& key) const;
+    void setSetting(const std::string& key, const std::string& value);
     [[nodiscard]] std::string integrityCheck() const;
 
 private:
