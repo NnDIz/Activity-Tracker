@@ -18,17 +18,19 @@ Windows desktop application for private, local-first analysis of computer activi
 - Read-only Win32 foreground-process and idle-time sampling, with periodic 60-second checkpoints to limit data loss after an unexpected exit.
 - SQLite schema versioning, transactional batch writes, range reads and integrity checks.
 - Period summaries for today, the last 7 days and the last 30 days.
-- Daily and hourly activity aggregation, application ranking and recent timeline.
+- Daily and hourly activity aggregation, a 7×24 weekday/hour heatmap, category breakdown, peak-hour detection, application ranking and recent timeline.
+- Comparison against the immediately preceding equal-duration interval for active and categorized work/study/programming time.
+- Expanded CSV reports with session averages, category totals, peak hour, application rankings and usage shares.
 - Native CSV export for timeline and application report.
 - Versioned WebView2 message bridge with a command allowlist, origin checks, request-size limits and structured errors.
 - Responsive HTML/CSS/JS dashboard and explicit empty/error states.
 
 ## Not implemented yet
 
-- Full parity with all legacy .NET behavior (including saved exclusions, editable category rules and persistent goals).
+- Full parity with all legacy .NET behavior (including persistent exclusions, editable category rules and saved settings).
 - Installer, uninstaller, auto-start configuration, tray integration and update/rollback mechanism.
 - Complete retention controls, selective history deletion and backup/restore.
-- PDF/XLSX exports and comparisons against previous periods.
+- PDF/XLSX exports; previous-period comparisons are now available in the dashboard for active and categorized work/study/programming time.
 - Automated UI/integration tests and real-device validation at 100%, 125%, 150% and 200% DPI.
 - Final privacy settings screen and user-facing control over title collection.
 
