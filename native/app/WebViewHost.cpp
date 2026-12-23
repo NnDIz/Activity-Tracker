@@ -414,6 +414,42 @@ struct ActivityWebViewHost::Impl {
         return result;
     }
 
+
+    std::filesystem::path chooseDatabasePath(bool save) {
+        ComPtr<IFileDialog> dialog;
+        const CLSID classId = save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog;
+        HRESULT hr = CoCreateInstance(classId, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+        if (FAILED(hr) || !dialog) throw std::runtime_error("Не удалось открыть диалог выбора файла");
+        COMDLG_FILTERSPEC filters[] = {
+            {L"База Activity Tracker (*.sqlite3)", L"*.sqlite3"},
+            {L"Файлы SQLite (*.db;*.sqlite)", L"*.db;*.sqlite"},
+            {L"Все файлы", L"*.*"}
+        };
+        hr = dialog->SetFileTypes(3, filters);
+        if (FAILED(hr)) throw std::runtime_error("Не удалось настроить фильтр файлов SQLite");
+        if (save) {
+            hr = dialog->SetDefaultExtension(L"sqlite3");
+            if (FAILED(hr)) throw std::runtime_error("Не удалось задать расширение резервной копии");
+            hr = dialog->SetFileName(L"activity-tracker-backup.sqlite3");
+            if (FAILED(hr)) throw std::runtime_error("Не удалось задать имя резервной копии");
+        } else {
+            hr = dialog->SetOptions(FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+            if (FAILED(hr)) throw std::runtime_error("Не удалось настроить выбор резервной копии");
+        }
+        hr = dialog->Show(parent);
+        if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {};
+        if (FAILED(hr)) throw std::runtime_error("Операция выбора файла завершилась ошибкой");
+        ComPtr<IShellItem> item;
+        hr = dialog->GetResult(&item);
+        if (FAILED(hr) || !item) throw std::runtime_error("Не удалось получить выбранный файл");
+        PWSTR rawPath = nullptr;
+        hr = item->GetDisplayName(SIGDN_FILESYSPATH, &rawPath);
+        if (FAILED(hr) || !rawPath) throw std::runtime_error("Не удалось получить путь к файлу");
+        std::filesystem::path result(rawPath);
+        CoTaskMemFree(rawPath);
+        return result;
+    }
+
     bool exportCsv(const std::string& command, const std::string& period) {
         using namespace activity;
         const auto path = chooseCsvPath(command == "export.timeline" ? L"activity-timeline.csv" : L"activity-report.csv");
@@ -559,7 +595,10 @@ struct ActivityWebViewHost::Impl {
                     try { days = std::stoi(database.getSetting("retentionDays").value_or("365")); }
                     catch (...) { throw std::runtime_error("Некорректный срок хранения данных"); }
                 }
-                if (payload.contains("autoStart")) {\n                    if (!payload["autoStart"].is_boolean()) throw std::invalid_argument("Автозапуск должен быть логическим значением");\n                    setAutoStart(payload["autoStart"].get<bool>());\n                }\n                if (payload.contains("excludedProcesses")) {
+                if (payload.contains("autoStart")) {
+                    if (!payload["autoStart"].is_boolean()) throw std::invalid_argument("Автозапуск должен быть логическим значением");
+                    setAutoStart(payload["autoStart"].get<bool>());
+                }\n                if (payload.contains("excludedProcesses")) {
                     const auto& values = payload["excludedProcesses"];
                     if (!values.is_array() || values.size() > 200) throw std::invalid_argument("Список исключений должен содержать не более 200 приложений");
                     std::set<std::string> unique;
@@ -596,6 +635,30 @@ struct ActivityWebViewHost::Impl {
                 const auto manual = json::parse(database.getSetting("manualCategories").value_or("{}"));
                 reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()},
                     {"excludedProcesses", excluded}, {"manualCategories", manual}, {"autoStart", autoStartEnabled()}});
+            } else if (type == "backup.create") {
+                requirePayloadKeys({});
+                const auto path = chooseDatabasePath(true);
+                if (path.empty()) {
+                    reply(id, json{{"cancelled", true}});
+                    return;
+                }
+                if (tracker) tracker->flush(activity::Clock::now());
+                activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                database.backupTo(path);
+                reply(id, json{{"cancelled", false}, {"fileName", toUtf8(path.filename().c_str())},
+                    {"storedSegments", database.segmentCount()}});
+            } else if (type == "backup.restore") {
+                requirePayloadKeys({});
+                const auto path = chooseDatabasePath(false);
+                if (path.empty()) {
+                    reply(id, json{{"cancelled", true}});
+                    return;
+                }
+                if (tracker) tracker->flush(activity::Clock::now());
+                activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                database.restoreFrom(path);
+                reply(id, json{{"cancelled", false}, {"storedSegments", database.segmentCount()},
+                    {"integrity", database.integrityCheck()}});
             } else if (type == "history.clear") {
                 requirePayloadKeys({});
                 if (tracker) tracker->flush(activity::Clock::now());
