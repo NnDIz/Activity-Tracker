@@ -162,6 +162,37 @@ int main() {
         assert(thrown);
     });
 
+    test("builtin categorization and process normalization", [] {
+        activity::Categorizer c;
+        assert(c.categorize(std::string("Chrome.exe"), std::nullopt) == activity::Categories::Browsers);
+        assert(c.categorize(std::string("code"), std::nullopt) == activity::Categories::Programming);
+        assert(c.categorize(std::string("unknown-app"), std::nullopt) == activity::Categories::Other);
+    });
+
+    test("manual category overrides user rules and builtins", [] {
+        std::vector<activity::CategoryRule> rules{
+            {std::string("chrome"), std::string("youtube"), activity::Categories::Entertainment, 5}
+        };
+        activity::Categorizer fromRules(rules);
+        assert(fromRules.categorize(std::string("chrome"), std::string("Cats - YouTube")) == activity::Categories::Entertainment);
+        assert(fromRules.categorize(std::string("chrome"), std::string("Docs")) == activity::Categories::Browsers);
+
+        std::unordered_map<std::string, std::string> manual{{"chrome.exe", activity::Categories::Work}};
+        activity::Categorizer withManual(rules, manual);
+        assert(withManual.categorize(std::string("chrome"), std::string("Cats - YouTube")) == activity::Categories::Work);
+    });
+
+    test("CSV escapes separators and quotes", [] {
+        assert(activity::CsvExporter::escape("a;b") == "\"a;b\"");
+        assert(activity::CsvExporter::escape("say \"hi\"") == "\"say \"\"hi\"\"\"");
+    });
+
+    test("CSV formula injection guard handles leading whitespace", [] {
+        assert(activity::CsvExporter::escape("=cmd") == "'=cmd");
+        assert(activity::CsvExporter::escape("  =cmd") == "  '=cmd");
+        assert(activity::CsvExporter::escape("\t+SUM(A1)") == "\t'+SUM(A1)");
+    });
+
     std::cout << passed << " native core tests passed\n";
     return 0;
 }
