@@ -1,6 +1,7 @@
 #include "ActivityCore.hpp"
 
 #include <stdexcept>
+#include <cctype>
 #include <utility>
 
 namespace activity {
@@ -30,9 +31,15 @@ State SessionTracker::currentState() const noexcept {
 
 void SessionTracker::start(TimePoint now, std::optional<WindowInfo> window) {
     lastAt_ = now;
+    // A new run must not inherit transient state from a previous run.
     started_ = true;
     paused_ = false;
+    locked_ = false;
+    suspended_ = false;
+    idleExceeded_ = false;
+    open_ = false;
     window_ = std::move(window);
+    segmentStart_ = now;
     apply(now);
 }
 
@@ -118,7 +125,16 @@ void SessionTracker::apply(TimePoint at) {
         nextState == State::Active && window_ ? std::optional<std::string>(window_->processName) : std::nullopt;
 
     if (open_) {
-        const bool sameProcess = process == currentProcess_;
+        const auto sameProcess = [&]() {
+            if (!process || !currentProcess_) return process.has_value() == currentProcess_.has_value();
+            if (process->size() != currentProcess_->size()) return false;
+            for (std::size_t i = 0; i < process->size(); ++i) {
+                const auto a = static_cast<unsigned char>((*process)[i]);
+                const auto b = static_cast<unsigned char>((*currentProcess_)[i]);
+                if (std::tolower(a) != std::tolower(b)) return false;
+            }
+            return true;
+        }();
         if (nextState == currentState_ && sameProcess) return;
         closeAt(at);
     }
