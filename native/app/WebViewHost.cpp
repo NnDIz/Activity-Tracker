@@ -132,8 +132,17 @@ struct ActivityWebViewHost::Impl {
         std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0}, productive{0};
         std::map<std::string, std::pair<std::string, std::chrono::milliseconds>> appTimes;
         std::size_t activeSessions = 0;
-        bool inActive = false;
-        TimePoint lastActiveEnd{};
+        std::optional<std::string> sessionProcess;
+        TimePoint sessionEnd{};
+        std::chrono::milliseconds sessionDuration{0}, sessionTotal{0};
+        const auto flushSession = [&]() {
+            if (sessionProcess) {
+                ++activeSessions;
+                sessionTotal += sessionDuration;
+            }
+            sessionProcess.reset();
+            sessionDuration = std::chrono::milliseconds{0};
+        };
         Categorizer categorizer;
 
         json timeline = json::array();
@@ -145,9 +154,6 @@ struct ActivityWebViewHost::Impl {
             switch (segment.state) {
             case State::Active:
                 active += duration;
-                if (!inActive || clippedStart > lastActiveEnd + std::chrono::minutes(1)) ++activeSessions;
-                inActive = true;
-                lastActiveEnd = clippedEnd;
                 if (segment.processName && !segment.processName->empty()) {
                     auto& appTotal = appTimes[Categorizer::normalize(*segment.processName)];
                     if (appTotal.first.empty()) appTotal.first = *segment.processName;
@@ -155,11 +161,25 @@ struct ActivityWebViewHost::Impl {
                     const auto category = categorizer.categorize(segment.processName, segment.title);
                     if (category == Categories::Work || category == Categories::Study || category == Categories::Programming)
                         productive += duration;
+
+                    const bool sameSession = sessionProcess &&
+                        Categorizer::normalize(*sessionProcess) == Categorizer::normalize(*segment.processName) &&
+                        clippedStart == sessionEnd;
+                    if (sameSession) {
+                        sessionDuration += duration;
+                    } else {
+                        flushSession();
+                        sessionProcess = *segment.processName;
+                        sessionDuration = duration;
+                    }
+                    sessionEnd = clippedEnd;
+                } else {
+                    flushSession();
                 }
                 break;
-            case State::Idle: idle += duration; inActive = false; break;
-            case State::Locked: locked += duration; inActive = false; break;
-            case State::Sleep: sleep += duration; inActive = false; break;
+            case State::Idle: idle += duration; flushSession(); break;
+            case State::Locked: locked += duration; flushSession(); break;
+            case State::Sleep: sleep += duration; flushSession(); break;
             }
 
             std::tm startLocal{};
@@ -178,8 +198,9 @@ struct ActivityWebViewHost::Impl {
             });
         }
 
+        flushSession();
         const auto average = activeSessions
-            ? active / static_cast<std::int64_t>(activeSessions)
+            ? sessionTotal / static_cast<std::int64_t>(activeSessions)
             : std::chrono::milliseconds{0};
         std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked;
         ranked.reserve(appTimes.size());
