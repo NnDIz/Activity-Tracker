@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+find_package(SQLite3 REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+
 add_library(activity_core
     core/ActivityCore.cpp
     core/Categorizer.cpp
@@ -12,14 +15,55 @@ add_library(activity_core
     core/ActivityDatabase.cpp
 )
 target_include_directories(activity_core PUBLIC core)
-
-find_package(SQLite3 REQUIRED)
-target_link_libraries(activity_core PRIVATE SQLite::SQLite3)
+target_link_libraries(activity_core PUBLIC SQLite::SQLite3)
 
 if(WIN32)
     target_sources(activity_core PRIVATE platform/windows/WindowsActivityCollector.cpp)
     target_link_libraries(activity_core PRIVATE user32)
     target_compile_definitions(activity_core PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+
+    set(WEBVIEW2_SDK_DIR "" CACHE PATH "Path to Microsoft.Web.WebView2 NuGet package build/native directory")
+    if(NOT WEBVIEW2_SDK_DIR)
+        message(FATAL_ERROR "WEBVIEW2_SDK_DIR is required to build the Windows desktop host")
+    endif()
+    if(NOT EXISTS "\${WEBVIEW2_SDK_DIR}/include/WebView2.h")
+        message(FATAL_ERROR "WebView2.h was not found under WEBVIEW2_SDK_DIR")
+    endif()
+    if(NOT EXISTS "\${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib")
+        message(FATAL_ERROR "WebView2LoaderStatic.lib was not found for x64")
+    endif()
+
+    add_executable(activity_tracker WIN32
+        app/WinMain.cpp
+        app/WebViewHost.cpp
+    )
+    target_include_directories(activity_tracker PRIVATE
+        "\${WEBVIEW2_SDK_DIR}/include"
+        "\${CMAKE_CURRENT_SOURCE_DIR}/app"
+        "\${CMAKE_CURRENT_SOURCE_DIR}/platform/windows"
+    )
+    target_link_libraries(activity_tracker PRIVATE
+        activity_core
+        nlohmann_json::nlohmann_json
+        "\${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib"
+        user32
+        shcore
+        wtsapi32
+        ole32
+        shell32
+    )
+    target_compile_definitions(activity_tracker PRIVATE
+        WIN32_LEAN_AND_MEAN
+        NOMINMAX
+        UNICODE
+        _UNICODE
+    )
+    add_custom_command(TARGET activity_tracker POST_BUILD
+        COMMAND \${CMAKE_COMMAND} -E copy_directory
+            "\${CMAKE_CURRENT_SOURCE_DIR}/../../ui"
+            "$<TARGET_FILE_DIR:activity_tracker>/ui"
+        VERBATIM
+    )
 endif()
 
 add_executable(activity_core_tests
