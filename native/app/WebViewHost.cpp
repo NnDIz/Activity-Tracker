@@ -155,7 +155,7 @@ struct ActivityWebViewHost::Impl {
         }
         segments.erase(std::remove_if(segments.begin(), segments.end(), [&](const activity::Segment& segment) {
             return segment.state == activity::State::Active && segment.processName &&
-                analyticsOptions.excludedProcesses.contains(activity::Categorizer::normalize(*segment.processName));
+                analyticsOptions.excludedProcesses.find(activity::Categorizer::normalize(*segment.processName)) != analyticsOptions.excludedProcesses.end();
         }), segments.end());
         const auto analytics = AnalyticsCalculator::compute(segments, from, now, analyticsOptions);
         const auto previousFrom = from - (now - from);
@@ -557,7 +557,7 @@ struct ActivityWebViewHost::Impl {
                         if (it.key().empty() || it.key().size() > 128 || !it.value().is_string())
                             throw std::invalid_argument("Некорректное правило категории");
                         const auto category = it.value().get<std::string>();
-                        if (!allowed.contains(category)) throw std::invalid_argument("Выбрана неизвестная категория");
+                        if (allowed.find(category) == allowed.end()) throw std::invalid_argument("Выбрана неизвестная категория");
                         clean[activity::Categorizer::normalize(it.key())] = category;
                     }
                     database.setSetting("manualCategories", clean.dump());
