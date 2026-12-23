@@ -18,7 +18,6 @@
 #include "../core/ActivityDatabase.hpp"
 #include "../platform/windows/WindowsActivityCollector.hpp"
 
-#pragma comment(lib, "Shcore.lib")
 #pragma comment(lib, "Wtsapi32.lib")
 
 namespace {
@@ -69,8 +68,9 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     switch (message) {
     case WM_CREATE:
         try {
-            std::filesystem::create_directories(localDataDirectory());
-            g_database = std::make_unique<activity::ActivityDatabase>(localDataDirectory() / L"activity.sqlite3");
+            const auto dataDirectory = localDataDirectory();
+            std::filesystem::create_directories(dataDirectory);
+            g_database = std::make_unique<activity::ActivityDatabase>(dataDirectory / L"activity.sqlite3");
             g_tracker = std::make_unique<activity::SessionTracker>(
                 std::chrono::minutes(5),
                 [](const activity::Segment& segment) { if (g_database) g_database->append(segment); });
@@ -82,7 +82,7 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             if (SetTimer(hwnd, kSamplerTimer, kSamplerIntervalMs, nullptr) == 0)
                 throw std::runtime_error("Unable to start activity sampling timer");
             sampleActivity();
-            ActivityWebViewHost::instance().initialize(hwnd, localDataDirectory(), g_tracker.get());
+            ActivityWebViewHost::instance().initialize(hwnd, dataDirectory, g_tracker.get());
         } catch (const std::exception&) {
             MessageBoxW(hwnd, L"Не удалось инициализировать Activity Tracker. Проверьте доступ к локальному хранилищу и повторите запуск.", L"Activity Tracker", MB_ICONERROR | MB_OK);
             return -1;
