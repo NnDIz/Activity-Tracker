@@ -55,7 +55,7 @@ std::chrono::milliseconds WindowsActivityCollector::idleDuration() {
     return std::chrono::milliseconds(elapsed);
 }
 
-std::optional<WindowInfo> WindowsActivityCollector::foregroundWindow() {
+std::optional<WindowInfo> WindowsActivityCollector::foregroundWindow(bool includeTitle) {
     const HWND window = GetForegroundWindow();
     if (!window) return std::nullopt;
 
@@ -80,7 +80,7 @@ std::optional<WindowInfo> WindowsActivityCollector::foregroundWindow() {
 }
 
 SystemSample WindowsActivityCollector::sample() const {
-    return SystemSample{foregroundWindow(), idleDuration()};
+    return SystemSample{foregroundWindow(collectWindowTitles_), idleDuration()};
 }
 
 } // namespace activity::windows
