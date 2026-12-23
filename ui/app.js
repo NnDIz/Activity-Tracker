@@ -108,9 +108,9 @@ $("#retentionDays")?.addEventListener("change",async event=>{const select=event.
 $("#saveAppRules")?.addEventListener("click",async()=>{
     const button=$("#saveAppRules");button.disabled=true;
     try{
-        const excluded=[...new Set($("#excludedProcesses").value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean))];
+        const excluded=[...new Set($("#excludedProcesses").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
         const manual={};
-        for(const raw of $("#manualCategories").value.split(/\\r?\\n/)){
+        for(const raw of $("#manualCategories").value.split(/\r?\n/)){
             const line=raw.trim();if(!line)continue;
             const separator=line.indexOf("=");if(separator<1)throw new Error("Используйте формат: процесс = категория");
             const process=line.slice(0,separator).trim();const category=line.slice(separator+1).trim();
