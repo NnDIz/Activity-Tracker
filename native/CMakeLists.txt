@@ -12,6 +12,12 @@ add_library(activity_core
 )
 target_include_directories(activity_core PUBLIC core)
 
+if(WIN32)
+    target_sources(activity_core PRIVATE platform/windows/WindowsActivityCollector.cpp)
+    target_link_libraries(activity_core PRIVATE user32)
+    target_compile_definitions(activity_core PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
+
 add_executable(activity_core_tests
     tests/core_tests.cpp
 )
