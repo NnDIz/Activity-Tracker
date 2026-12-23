@@ -26,10 +26,10 @@ if(WIN32)
     if(NOT WEBVIEW2_SDK_DIR)
         message(FATAL_ERROR "WEBVIEW2_SDK_DIR is required to build the Windows desktop host")
     endif()
-    if(NOT EXISTS "\${WEBVIEW2_SDK_DIR}/include/WebView2.h")
+    if(NOT EXISTS "${WEBVIEW2_SDK_DIR}/include/WebView2.h")
         message(FATAL_ERROR "WebView2.h was not found under WEBVIEW2_SDK_DIR")
     endif()
-    if(NOT EXISTS "\${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib")
+    if(NOT EXISTS "${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib")
         message(FATAL_ERROR "WebView2LoaderStatic.lib was not found for x64")
     endif()
 
@@ -38,14 +38,14 @@ if(WIN32)
         app/WebViewHost.cpp
     )
     target_include_directories(activity_tracker PRIVATE
-        "\${WEBVIEW2_SDK_DIR}/include"
-        "\${CMAKE_CURRENT_SOURCE_DIR}/app"
-        "\${CMAKE_CURRENT_SOURCE_DIR}/platform/windows"
+        "${WEBVIEW2_SDK_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/app"
+        "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows"
     )
     target_link_libraries(activity_tracker PRIVATE
         activity_core
         nlohmann_json::nlohmann_json
-        "\${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib"
+        "${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib"
         user32
         shcore
         wtsapi32
@@ -59,8 +59,8 @@ if(WIN32)
         _UNICODE
     )
     add_custom_command(TARGET activity_tracker POST_BUILD
-        COMMAND \${CMAKE_COMMAND} -E copy_directory
-            "\${CMAKE_CURRENT_SOURCE_DIR}/../../ui"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/../ui"
             "$<TARGET_FILE_DIR:activity_tracker>/ui"
         VERBATIM
     )
