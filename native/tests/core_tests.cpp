@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <fstream>
 #include <filesystem>
 #include <stdexcept>
 #include <sqlite3.h>
@@ -268,6 +269,60 @@ int main() {
         std::filesystem::remove(path, ec);
         std::filesystem::remove(path.string() + "-wal", ec);
         std::filesystem::remove(path.string() + "-shm", ec);
+    });
+
+    test("SQLite backup and restore preserve data and settings", [] {
+        const auto root = std::filesystem::temp_directory_path();
+        const auto livePath = root / "activity_tracker_backup_live.sqlite";
+        const auto backupPath = root / "activity_tracker_backup_copy.sqlite";
+        const auto corruptPath = root / "activity_tracker_backup_corrupt.sqlite";
+        std::error_code ec;
+        for (const auto& path : {livePath, backupPath, corruptPath}) {
+            std::filesystem::remove(path, ec);
+            std::filesystem::remove(path.string() + "-wal", ec);
+            std::filesystem::remove(path.string() + "-shm", ec);
+        }
+        {
+            activity::ActivityDatabase live(livePath);
+            live.append(Segment{at(0), at(15), State::Active, std::string("code"), std::string("Project")});
+            live.setSetting("retentionDays", "90");
+            live.setSetting("excludedProcesses", "[\\"game.exe\\"]");
+            live.backupTo(backupPath);
+            CHECK(std::filesystem::exists(backupPath));
+
+            live.clearAll();
+            live.setSetting("retentionDays", "30");
+            CHECK(live.segmentCount() == 0);
+            live.restoreFrom(backupPath);
+            CHECK(live.integrityCheck() == "ok");
+            CHECK(live.segmentCount() == 1);
+            CHECK(live.load(at(0), at(20)).front().processName == "code");
+            CHECK(live.getSetting("retentionDays") == std::optional<std::string>("90"));
+            CHECK(live.getSetting("excludedProcesses") == std::optional<std::string>("[\\"game.exe\\"]"));
+
+            bool sameFileRejected = false;
+            try { live.restoreFrom(livePath); }
+            catch (const std::invalid_argument&) { sameFileRejected = true; }
+            CHECK(sameFileRejected);
+        }
+        {
+            std::ofstream corrupt(corruptPath, std::ios::binary);
+            corrupt << "not a SQLite database";
+        }
+        {
+            activity::ActivityDatabase live(livePath);
+            bool corruptRejected = false;
+            try { live.restoreFrom(corruptPath); }
+            catch (const std::runtime_error&) { corruptRejected = true; }
+            CHECK(corruptRejected);
+            CHECK(live.segmentCount() == 1);
+            CHECK(live.getSetting("retentionDays") == std::optional<std::string>("90"));
+        }
+        for (const auto& path : {livePath, backupPath, corruptPath}) {
+            std::filesystem::remove(path, ec);
+            std::filesystem::remove(path.string() + "-wal", ec);
+            std::filesystem::remove(path.string() + "-shm", ec);
+        }
     });
 
     test("newer SQLite schema is rejected without downgrade", [] {
