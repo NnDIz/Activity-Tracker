@@ -34,7 +34,7 @@ Windows desktop application for private, local-first analysis of computer activi
 - Automated UI/integration tests and real-device validation at 100%, 125%, 150% and 200% DPI.
 - Final privacy settings screen and user-facing control over title collection.
 
-The disabled Goals and category-rule controls are intentionally not presented as working features. Reports currently show actual period totals; comparison charts are not implemented.
+The disabled Goals and category-rule controls are intentionally not presented as working features. The dashboard includes comparison indicators for active and categorized work/study/programming time; dedicated comparison charts are not implemented.
 
 ## Existing .NET baseline
 
