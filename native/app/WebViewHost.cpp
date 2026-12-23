@@ -290,7 +290,11 @@ struct ActivityWebViewHost::Impl {
             {"timelineCount", segments.size()},
             {"details", {{"active", "Сумма сохранённых активных сегментов"},
                          {"idle", "Сумма сохранённых периодов бездействия"},
-                         {"apps", "Уникальные имена процессов"}}}
+                         {"apps", "Уникальные имена процессов"},
+                         {"session", "Среднее по непрерывным сессиям приложений"},
+                         {"work", "Встроенные категории: работа, учёба и программирование"},
+                         {"locked", "Сумма периодов блокировки Windows"},
+                         {"sleep", "Сумма периодов сна Windows"}}}
         };
     }
     std::filesystem::path chooseCsvPath(const wchar_t* suggestedName) {
