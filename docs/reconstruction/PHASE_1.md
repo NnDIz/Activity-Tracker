@@ -68,11 +68,25 @@ Turn Activity Tracker into a complete Windows desktop application with a native 
 - [x] Repository inventory and baseline review.
 - [x] Phase 1 issue created.
 - [x] Reconstruction branch created.
-- [ ] Port core and add C++ parity tests.
-- [ ] Implement native Windows collector and SQLite persistence.
-- [ ] Implement WebView2 host and versioned IPC.
-- [ ] Build production HTML/CSS/JS interface.
-- [ ] Add reports, exports, tray, goals, installer, updater.
-- [ ] Validate on Windows CI and real Windows hardware at multiple DPI settings.
+- [x] Add the first C++ session-tracking core slice and regression tests (full parity with all .NET stats behavior remains pending).
+- [x] Add a read-only Win32 sampler for foreground process metadata and idle duration (session event integration and SQLite persistence remain pending).
+- [x] Define the versioned UI/native IPC contract (WebView2 host implementation remains pending).
+- [x] Add the initial HTML/CSS/JS interface shell (production data views and complete interactions remain pending).
+- [ ] Port complete statistics and heatmap behavior; implement exports, tray, goals, installer and updater.
+- [ ] Complete current CI on the latest commit and validate on real Windows hardware at 100–200% DPI.
 
 This plan is a target specification, not a claim that the listed features are already implemented or tested.
+
+
+## Progress update (2026-12-23)
+
+Implemented in this branch:
+- C++17 session state machine, including restart reset, case-insensitive process comparison, idle threshold boundaries, lock/sleep, pause/resume, flush and clock rollback tests.
+- C++ process categorization with manual override, prioritized user rules and built-in categories.
+- CSV escaping and formula-injection guard, including leading whitespace.
+- Win32 foreground-process sampler and idle-time query. Window-title collection is disabled by default and opt-in only.
+- Initial multi-page HTML/CSS/JS shell and versioned message protocol.
+- CI checks JavaScript syntax and builds/tests the native core on Windows and Linux.
+- Git ignore rules exclude local activity databases, logs, exports and build output.
+
+The native core and sampler had successful Windows/Linux CI on earlier commits in this branch. The newest privacy and ignore-rule changes must still pass the latest workflow run. The UI has syntax validation but has not yet been visually exercised inside a real WebView2 host.
