@@ -8,12 +8,15 @@
 #include "WebViewHost.hpp"
 #include "../core/ActivityDatabase.hpp"
 #include "../core/Categorizer.hpp"
+#include "../core/CsvExporter.hpp"
 #include <windows.h>
 #include <unknwn.h>
 #include <wrl.h>
 #include <WebView2.h>
 #include <nlohmann/json.hpp>
 #include <windows.h>
+#include <shobjidl.h>
+#include <fstream>
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -121,7 +124,6 @@ struct ActivityWebViewHost::Impl {
         const auto segments = database.load(from, now);
         std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0};
         std::map<std::string, std::chrono::milliseconds> appTimes;
-        std::map<std::string, std::chrono::milliseconds> categoryTimes;
         std::size_t activeSessions = 0;
         bool inActive = false;
         TimePoint lastActiveEnd{};
@@ -141,7 +143,6 @@ struct ActivityWebViewHost::Impl {
                 lastActiveEnd = clippedEnd;
                 if (segment.processName && !segment.processName->empty()) {
                     appTimes[*segment.processName] += duration;
-                    categoryTimes[categorizer.categorize(segment.processName, segment.title)] += duration;
                 }
                 break;
             case State::Idle: idle += duration; inActive = false; break;
@@ -255,6 +256,92 @@ struct ActivityWebViewHost::Impl {
                          {"apps", "Уникальные имена процессов"}}}
         };
     }
+    std::filesystem::path chooseCsvPath(const wchar_t* suggestedName) {
+        ComPtr<IFileSaveDialog> dialog;
+        HRESULT hr = CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                      IID_PPV_ARGS(&dialog));
+        if (FAILED(hr) || !dialog) throw std::runtime_error("Не удалось открыть диалог сохранения файла");
+        COMDLG_FILTERSPEC filters[] = {{L"CSV-файлы", L"*.csv"}, {L"Все файлы", L"*.*"}};
+        dialog->SetFileTypes(2, filters);
+        dialog->SetDefaultExtension(L"csv");
+        dialog->SetFileName(suggestedName);
+        hr = dialog->Show(parent);
+        if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {};
+        if (FAILED(hr)) throw std::runtime_error("Не удалось сохранить CSV-файл");
+        ComPtr<IShellItem> item;
+        hr = dialog->GetResult(&item);
+        if (FAILED(hr) || !item) throw std::runtime_error("Не удалось получить путь сохранения");
+        PWSTR rawPath = nullptr;
+        hr = item->GetDisplayName(SIGDN_FILESYSPATH, &rawPath);
+        if (FAILED(hr) || !rawPath) throw std::runtime_error("Не удалось получить путь сохранения");
+        std::filesystem::path result(rawPath);
+        CoTaskMemFree(rawPath);
+        return result;
+    }
+
+    void exportCsv(const std::string& command, const std::string& period) {
+        using namespace activity;
+        const auto path = chooseCsvPath(command == "export.timeline" ? L"activity-timeline.csv" : L"activity-report.csv");
+        if (path.empty()) return;
+        const auto now = Clock::now();
+        const std::time_t nowTime = Clock::to_time_t(now);
+        std::tm today{};
+        localtime_s(&today, &nowTime);
+        today.tm_hour = 0; today.tm_min = 0; today.tm_sec = 0;
+        const auto todayStart = Clock::from_time_t(std::mktime(&today));
+        TimePoint from = todayStart;
+        if (period == "week") { today.tm_mday -= 6; from = Clock::from_time_t(std::mktime(&today)); }
+        else if (period == "month") { today.tm_mday -= 29; from = Clock::from_time_t(std::mktime(&today)); }
+        ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+        const auto segments = database.load(from, now);
+        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        if (!file) throw std::runtime_error("Не удалось открыть файл для записи");
+        file << "\xEF\xBB\xBF";
+        const auto writeRow = [&file](const std::vector<std::string>& values) {
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                if (i) file << ';';
+                file << CsvExporter::escape(values[i], ';');
+            }
+            file << "\r\n";
+        };
+        if (command == "export.timeline") {
+            writeRow({"Дата", "Начало", "Окончание", "Состояние", "Приложение", "Продолжительность, сек"});
+            for (const auto& segment : segments) {
+                const auto startTime = Clock::to_time_t(segment.start);
+                const auto endTime = Clock::to_time_t(segment.end);
+                std::tm startParts{}, endParts{};
+                localtime_s(&startParts, &startTime);
+                localtime_s(&endParts, &endTime);
+                char date[16]{}, start[16]{}, end[16]{};
+                std::strftime(date, sizeof(date), "%d.%m.%Y", &startParts);
+                std::strftime(start, sizeof(start), "%H:%M:%S", &startParts);
+                std::strftime(end, sizeof(end), "%H:%M:%S", &endParts);
+                const char* state = segment.state == State::Active ? "Активность" :
+                    segment.state == State::Idle ? "Бездействие" :
+                    segment.state == State::Locked ? "Заблокировано" : "Сон";
+                const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(segment.duration()).count();
+                writeRow({date, start, end, state, segment.processName.value_or(""), std::to_string(seconds)});
+            }
+        } else {
+            Categorizer categorizer;
+            std::map<std::string, std::chrono::milliseconds> totals;
+            for (const auto& segment : segments) {
+                if (segment.state == State::Active && segment.processName && !segment.processName->empty())
+                    totals[*segment.processName] += std::chrono::duration_cast<std::chrono::milliseconds>(segment.duration());
+            }
+            writeRow({"Приложение", "Категория", "Активное время, сек"});
+            std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked(totals.begin(), totals.end());
+            std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+            for (const auto& item : ranked) {
+                const auto category = categorizer.categorize(std::optional<std::string>(item.first), std::nullopt);
+                const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(item.second).count();
+                writeRow({item.first, category, std::to_string(seconds)});
+            }
+        }
+        file.flush();
+        if (!file) throw std::runtime_error("Ошибка записи CSV-файла");
+    }
+
     void handle(const json& message) {
         std::string id;
         try {
@@ -284,6 +371,12 @@ struct ActivityWebViewHost::Impl {
                 const bool tracking = isTracking();
                 reply(id, json{{"tracking", tracking}, {"version", "0.1.0"}});
                 post(json{{"version", 1}, {"type", "tracking.state"}, {"payload", {{"tracking", tracking}}}});
+            } else if (type == "export.timeline" || type == "export.report") {
+                const auto period = payload.value("period", std::string("today"));
+                if (period != "today" && period != "week" && period != "month")
+                    throw std::invalid_argument("Недопустимый период экспорта");
+                exportCsv(type, period);
+                reply(id, json{{"exported", true}});
             } else {
                 fail(id, "Эта команда пока не реализована.");
             }
