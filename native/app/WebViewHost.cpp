@@ -130,6 +130,15 @@ struct ActivityWebViewHost::Impl {
 
         if (tracker) tracker->flush(now); // Persist the currently open interval before querying.
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+        const auto retentionValue = database.getSetting("retentionDays");
+        if (retentionValue) {
+            try {
+                const int days = std::stoi(*retentionValue);
+                if (days > 0) database.deleteBefore(now - std::chrono::hours(24LL * days));
+            } catch (const std::exception&) {
+                throw std::runtime_error("Некорректная настройка срока хранения данных");
+            }
+        }
         const auto segments = database.load(from, now);
         const auto analytics = AnalyticsCalculator::compute(segments, from, now);
         const auto previousFrom = from - (now - from);
@@ -476,7 +485,34 @@ struct ActivityWebViewHost::Impl {
             }
             if (id.empty() || id.size() > 64 || !std::all_of(id.begin(), id.end(), [](unsigned char ch) { return std::isalnum(ch) || ch == '-' || ch == '_'; }))
                 throw std::invalid_argument("Некорректный идентификатор запроса");
-            if (type == "stats.get") {
+            if (type == "settings.get") {
+                requirePayloadKeys({});
+                ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                const auto retention = database.getSetting("retentionDays").value_or("365");
+                int days = 365;
+                try { days = std::stoi(retention); } catch (...) { throw std::runtime_error("Некорректный срок хранения данных"); }
+                if (days != 0 && days != 30 && days != 90 && days != 180 && days != 365)
+                    throw std::runtime_error("Недопустимый срок хранения данных");
+                reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()}});
+            } else if (type == "settings.update") {
+                requirePayloadKeys({"retentionDays"});
+                if (!payload.contains("retentionDays") || !payload["retentionDays"].is_number_integer())
+                    throw std::invalid_argument("Срок хранения должен быть целым числом");
+                const int days = payload["retentionDays"].get<int>();
+                if (days != 0 && days != 30 && days != 90 && days != 180 && days != 365)
+                    throw std::invalid_argument("Выберите срок хранения: 30, 90, 180, 365 дней или без ограничения");
+                if (tracker) tracker->flush(activity::Clock::now());
+                ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                database.setSetting("retentionDays", std::to_string(days));
+                if (days > 0) database.deleteBefore(activity::Clock::now() - std::chrono::hours(24LL * days));
+                reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()}});
+            } else if (type == "history.clear") {
+                requirePayloadKeys({});
+                if (tracker) tracker->flush(activity::Clock::now());
+                ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                const auto deleted = database.clearAll();
+                reply(id, json{{"deletedSegments", deleted}, {"storedSegments", database.segmentCount()}});
+            } else if (type == "stats.get") {
                 requirePayloadKeys({"period"});
                 const auto period = payload.value("period", std::string("today"));
                 reply(id, statistics(period));
