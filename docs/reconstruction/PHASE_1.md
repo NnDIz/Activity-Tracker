@@ -74,11 +74,11 @@ Turn Activity Tracker into a complete Windows desktop application with a native 
 - [x] Period summaries, hourly/daily aggregation, application ranking and recent timeline.
 - [x] Native CSV export for timeline and application report.
 - [x] HTML/CSS/JS data views, empty/error states and responsive layout.
-- [ ] Complete parity with legacy .NET behavior, including persistent exclusions, editable category rules and saved settings.
+- [ ] Complete parity with legacy .NET behavior beyond the now-persisted process exclusions and manual category overrides.
 - [x] Add persisted retention preference and clear-all history command.
-- [ ] Implement goals, selective deletion/backup, persistent exclusions and editable category rules, tray, installer, updater and rollback.
+- [ ] Implement goals, selective deletion/backup, tray, installer, updater and rollback.
 - [ ] Add automated UI/integration tests and validate on real Windows hardware at 100–200% DPI.
-- [x] Confirm latest Windows and Linux native CI after the latest analytics/UI integration changes.
+- [x] Linux native CI and .NET Release build/tests pass after settings changes; Windows native CI is still running.
 
 The checked items indicate code has been added to this branch; they do not imply release acceptance or successful testing on every commit. The current head `32e8eed4d2c6c92d5ee594a274c45a14f520351b` passed native C++ build/tests on Windows and Linux, UI JavaScript syntax checks on both platforms, and the .NET Release build/test workflow. Real-device validation remains outstanding.
 
