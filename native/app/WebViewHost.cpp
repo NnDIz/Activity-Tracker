@@ -407,28 +407,32 @@ struct ActivityWebViewHost::Impl {
                 writeRow({date, start, end, state, segment.processName.value_or(""), std::to_string(seconds)});
             }
         } else {
-            Categorizer categorizer;
-            std::map<std::string, std::pair<std::string, std::chrono::milliseconds>> totals;
-            for (const auto& segment : segments) {
-                if (segment.state != State::Active || !segment.processName || segment.processName->empty()) continue;
-                const auto clippedStart = std::max(segment.start, from);
-                const auto clippedEnd = std::min(segment.end, now);
-                if (clippedEnd > clippedStart)
-                {
-                    auto& total = totals[Categorizer::normalize(*segment.processName)];
-                    if (total.first.empty()) total.first = *segment.processName;
-                    total.second += std::chrono::duration_cast<std::chrono::milliseconds>(clippedEnd - clippedStart);
-                }
-            }
-            writeRow({"Приложение", "Категория", "Активное время, сек"});
-            std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked;
-            ranked.reserve(totals.size());
-            for (const auto& entry : totals) ranked.emplace_back(entry.second.first, entry.second.second);
-            std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-            for (const auto& item : ranked) {
-                const auto category = categorizer.categorize(std::optional<std::string>(item.first), std::nullopt);
-                const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(item.second).count();
-                writeRow({item.first, category, std::to_string(seconds)});
+            const auto stats = AnalyticsCalculator::compute(segments, from, now);
+            const auto seconds = [](std::chrono::milliseconds value) {
+                return std::to_string(std::chrono::duration_cast<std::chrono::seconds>(value).count());
+            };
+            writeRow({"Сводка", "Значение"});
+            writeRow({"Активное время, сек", seconds(stats.active)});
+            writeRow({"Бездействие, сек", seconds(stats.idle)});
+            writeRow({"Блокировка, сек", seconds(stats.locked)});
+            writeRow({"Сон, сек", seconds(stats.sleep)});
+            writeRow({"Работа, учёба и программирование, сек", seconds(stats.productive)});
+            writeRow({"Средняя сессия, сек", seconds(stats.averageSession)});
+            writeRow({"Количество сессий", std::to_string(stats.sessionCount)});
+            writeRow({"Количество приложений", std::to_string(stats.appCount)});
+            writeRow({"Пиковый час", stats.peakHour ? std::to_string(*stats.peakHour) + ":00" : "Нет данных"});
+            writeRow({});
+            writeRow({"Категории", "Активное время, сек"});
+            for (const auto& [category, duration] : stats.byCategory)
+                writeRow({category, seconds(duration)});
+            writeRow({});
+            writeRow({"Приложения", "Категория", "Активное время, сек", "Доля, %"});
+            for (const auto& app : stats.apps) {
+                const auto share = stats.active.count() > 0
+                    ? 100.0 * static_cast<double>(app.duration.count()) / static_cast<double>(stats.active.count())
+                    : 0.0;
+                writeRow({app.process, app.category, seconds(app.duration),
+                    std::to_string(std::round(share * 10.0) / 10.0)});
             }
         }
         file.flush();
