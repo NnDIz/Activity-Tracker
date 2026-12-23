@@ -49,10 +49,10 @@ jobs:
           Expand-Archive -LiteralPath $package -DestinationPath $packageDir -Force
       - name: Configure (Windows)
         if: runner.os == 'Windows'
-        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DWEBVIEW2_SDK_DIR="${{ github.workspace }}/packages/Microsoft.Web.WebView2/build/native"
+        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_MANIFEST_DIR="${{ github.workspace }}" -DVCPKG_INSTALLED_DIR="${{ github.workspace }}/vcpkg_installed" -DWEBVIEW2_SDK_DIR="${{ github.workspace }}/packages/Microsoft.Web.WebView2/build/native"
       - name: Configure (Linux)
         if: runner.os == 'Linux'
-        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_MANIFEST_DIR="${{ github.workspace }}" -DVCPKG_INSTALLED_DIR="${{ github.workspace }}/vcpkg_installed"
       - name: Build
         run: cmake --build build/native --config Release
       - name: Test
