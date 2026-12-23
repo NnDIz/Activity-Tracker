@@ -15,7 +15,7 @@ Windows desktop application for private, local-first analysis of computer activi
 ## Implemented in the reconstruction branch
 
 - C++17 tracking state machine with active/idle/locked/sleep/pause transitions.
-- Read-only Win32 foreground-process and idle-time sampling.
+- Read-only Win32 foreground-process and idle-time sampling, with periodic 60-second checkpoints to limit data loss after an unexpected exit.
 - SQLite schema versioning, transactional batch writes, range reads and integrity checks.
 - Period summaries for today, the last 7 days and the last 30 days.
 - Daily and hourly activity aggregation, application ranking and recent timeline.
