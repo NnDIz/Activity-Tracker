@@ -48,8 +48,8 @@ Error:
 - Host → UI: `tracking.state` with `tracking`; `faulted: true` means sampling stopped after a storage failure and requires an application restart.
 - Host → UI: `host.error` for invalid/oversized messages and native sampling failures.
 - UI → host: `export.timeline`, `export.report` with optional period `today | week | month`; both open a native CSV save dialog and write UTF-8-with-BOM semicolon-separated files.
-- UI → host: `settings.get` returns `retentionDays` and `storedSegments`.
-- UI → host: `settings.update` accepts `retentionDays` of `30 | 90 | 180 | 365 | 0` (`0` means unlimited); values are persisted in SQLite and expired segments are pruned immediately.
+- UI → host: `settings.get` returns `retentionDays`, `storedSegments`, `excludedProcesses[]` and `manualCategories` (process-to-category map).
+- UI → host: `settings.update` accepts `retentionDays` of `30 | 90 | 180 | 365 | 0` (`0` means unlimited), `excludedProcesses[]` (up to 200 process names), and `manualCategories` (up to 200 process-to-category overrides). All values are persisted in SQLite. Excluded processes are removed from activity totals and timeline; manual categories override built-in categorization and are used in reports.
 - UI → host: `history.clear` deletes all stored activity segments but preserves application settings; the UI must obtain explicit confirmation before sending this destructive command.
 - UI → host: `categories.open`, `goals.create`
 
