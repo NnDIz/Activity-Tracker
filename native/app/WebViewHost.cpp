@@ -598,7 +598,8 @@ struct ActivityWebViewHost::Impl {
                 if (payload.contains("autoStart")) {
                     if (!payload["autoStart"].is_boolean()) throw std::invalid_argument("Автозапуск должен быть логическим значением");
                     setAutoStart(payload["autoStart"].get<bool>());
-                }\n                if (payload.contains("excludedProcesses")) {
+                }
+                if (payload.contains("excludedProcesses")) {
                     const auto& values = payload["excludedProcesses"];
                     if (!values.is_array() || values.size() > 200) throw std::invalid_argument("Список исключений должен содержать не более 200 приложений");
                     std::set<std::string> unique;
