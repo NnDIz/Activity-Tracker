@@ -2,6 +2,7 @@
 #include "../core/Categorizer.hpp"
 #include "../core/CsvExporter.hpp"
 #include "../core/ActivityDatabase.hpp"
+#include "../core/Analytics.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -285,6 +286,57 @@ int main() {
         sqlite3_finalize(statement);
         CHECK(sqlite3_close(raw) == SQLITE_OK);
         std::filesystem::remove(path, ec);
+    });
+
+    test("analytics clips ranges, excludes processes and aggregates sessions", [] {
+        std::vector<Segment> segments{
+            Segment{at(0), at(60), State::Active, std::string("Chrome.exe"), std::string("Docs")},
+            Segment{at(60), at(90), State::Active, std::string("chrome"), std::string("Mail")},
+            Segment{at(90), at(120), State::Active, std::string("game.exe"), std::string("Game")},
+            Segment{at(120), at(150), State::Idle, std::nullopt, std::nullopt}
+        };
+        activity::AnalyticsOptions options;
+        options.countIdleAsWork = true;
+        options.excludedProcesses.insert("GAME");
+        const auto stats = activity::AnalyticsCalculator::compute(segments, at(30), at(150), options);
+        CHECK(stats.active == 60min);
+        CHECK(stats.idle == 30min);
+        CHECK(stats.work == 90min);
+        CHECK(stats.appCount == 1);
+        CHECK(stats.sessionCount == 1);
+        CHECK(stats.averageSession == 60min);
+        CHECK(stats.topApp.has_value() && activity::Categorizer::normalize(*stats.topApp) == "chrome");
+        CHECK(stats.topAppTime == 60min);
+        CHECK(stats.byCategory.at(activity::Categories::Browsers) == 60min);
+        CHECK(stats.peakHour.has_value());
+        std::chrono::milliseconds hourlyTotal{};
+        for (const auto value : stats.byHour) hourlyTotal += value;
+        CHECK(hourlyTotal == 60min);
+        std::chrono::milliseconds heatmapTotal{};
+        for (const auto& day : stats.heatmap)
+            for (const auto value : day) heatmapTotal += value;
+        CHECK(heatmapTotal == 60min);
+    });
+
+    test("analytics applies title rules and case-insensitive manual categories", [] {
+        std::vector<Segment> segments{
+            Segment{at(0), at(10), State::Active, std::string("chrome.exe"), std::string("YouTube - music")}
+        };
+        activity::AnalyticsOptions options;
+        options.categoryRules.push_back({std::string("chrome"), std::string("youtube"),
+            activity::Categories::Entertainment, 10});
+        const auto ruled = activity::AnalyticsCalculator::compute(segments, at(0), at(10), options);
+        CHECK(ruled.byCategory.at(activity::Categories::Entertainment) == 10min);
+        options.manualCategories.emplace("CHROME.EXE", activity::Categories::Work);
+        const auto manual = activity::AnalyticsCalculator::compute(segments, at(0), at(10), options);
+        CHECK(manual.byCategory.at(activity::Categories::Work) == 10min);
+        CHECK(manual.productive == 10min);
+    });
+
+    test("analytics percent change handles zero baseline", [] {
+        CHECK(!activity::AnalyticsCalculator::percentChange(10min, 0min).has_value());
+        const auto change = activity::AnalyticsCalculator::percentChange(15min, 10min);
+        CHECK(change.has_value() && *change == 50.0);
     });
 
     std::cout << passed << " native core tests passed\n";
