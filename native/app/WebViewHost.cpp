@@ -6,7 +6,6 @@
 #define NOMINMAX
 #endif
 #include "WebViewHost.hpp"
-#include "../core/ActivityCore.hpp"
 #include "../core/ActivityDatabase.hpp"
 #include <WebView2.h>
 #include <wrl.h>
@@ -14,7 +13,10 @@
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
+#include <cwchar>
+#include <map>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -36,7 +38,7 @@ std::string toUtf8(const wchar_t* value) {
     const int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value, length, nullptr, 0, nullptr, nullptr);
     if (bytes <= 0) return {};
     std::string result(static_cast<std::size_t>(bytes), '\0');
-    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value, length, result.data(), bytes, nullptr, nullptr);
+    if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value, length, result.data(), bytes, nullptr, nullptr) != bytes) return {};
     return result;
 }
 std::wstring toWide(const std::string& value) {
@@ -44,7 +46,7 @@ std::wstring toWide(const std::string& value) {
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0);
     if (count <= 0) return {};
     std::wstring result(static_cast<std::size_t>(count), L'\0');
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), result.data(), count);
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), result.data(), count) != count) return {};
     return result;
 }
 std::string durationLabel(std::chrono::milliseconds duration) {
@@ -59,16 +61,22 @@ std::string durationLabel(std::chrono::milliseconds duration) {
 struct ActivityWebViewHost::Impl {
     HWND parent{};
     std::filesystem::path dataDirectory;
+    activity::SessionTracker* tracker{};
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
-    bool tracking{true};
+    EventRegistrationToken navigationToken{};
+    EventRegistrationToken newWindowToken{};
+    EventRegistrationToken permissionToken{};
+    EventRegistrationToken messageToken{};
     static constexpr std::size_t maxMessageBytes = 16 * 1024;
+
+    bool isTracking() const noexcept { return tracker && !tracker->isPaused(); }
 
     void post(const json& value) {
         if (!webview) return;
         const auto encoded = toWide(value.dump());
-        webview->PostWebMessageAsJson(encoded.c_str());
+        if (!encoded.empty()) webview->PostWebMessageAsJson(encoded.c_str());
     }
     void reply(const std::string& id, const json& payload) {
         post(json{{"version", 1}, {"id", id}, {"payload", payload}});
@@ -83,10 +91,11 @@ struct ActivityWebViewHost::Impl {
         if (period == "week") from = now - std::chrono::hours(24 * 7);
         else if (period == "month") from = now - std::chrono::hours(24 * 30);
         else if (period != "today") throw std::invalid_argument("Недопустимый период статистики");
+
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
         std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0};
-        std::set<std::string> apps;
+        std::map<std::string, std::chrono::milliseconds> appTimes;
         std::size_t activeSessions = 0;
         bool inActive = false;
         for (const auto& segment : segments) {
@@ -96,19 +105,29 @@ struct ActivityWebViewHost::Impl {
                 active += duration;
                 if (!inActive) ++activeSessions;
                 inActive = true;
-                if (segment.processName && !segment.processName->empty()) apps.insert(*segment.processName);
+                if (segment.processName && !segment.processName->empty()) appTimes[*segment.processName] += duration;
                 break;
             case State::Idle: idle += duration; inActive = false; break;
             case State::Locked: locked += duration; inActive = false; break;
             case State::Sleep: sleep += duration; inActive = false; break;
             }
         }
-        const auto avg = activeSessions ? active / static_cast<std::int64_t>(activeSessions) : std::chrono::milliseconds{0};
+        const auto average = activeSessions
+            ? active / static_cast<std::int64_t>(activeSessions)
+            : std::chrono::milliseconds{0};
+        std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked(appTimes.begin(), appTimes.end());
+        std::sort(ranked.begin(), ranked.end(), [](const auto& left, const auto& right) {
+            return left.second > right.second;
+        });
+        json topApps = json::array();
+        for (std::size_t i = 0; i < std::min<std::size_t>(6, ranked.size()); ++i) {
+            topApps.push_back({{"name", ranked[i].first}, {"time", durationLabel(ranked[i].second)}});
+        }
         return json{
             {"active", durationLabel(active)}, {"idle", durationLabel(idle)},
-            {"appCount", apps.size()}, {"averageSession", durationLabel(avg)},
+            {"appCount", appTimes.size()}, {"averageSession", durationLabel(average)},
             {"work", durationLabel(active)}, {"locked", durationLabel(locked)},
-            {"sleep", durationLabel(sleep)},
+            {"sleep", durationLabel(sleep)}, {"topApps", std::move(topApps)},
             {"details", {{"active", "Сумма сохранённых активных сегментов"},
                          {"idle", "Сумма сохранённых периодов бездействия"},
                          {"apps", "Уникальные имена процессов"}}}
@@ -119,13 +138,16 @@ struct ActivityWebViewHost::Impl {
         try {
             if (!message.is_object()) throw std::invalid_argument("Сообщение должно быть JSON-объектом");
             if (message.dump().size() > maxMessageBytes) throw std::invalid_argument("Сообщение превышает допустимый размер");
-            if (!message.contains("version") || message.at("version") != 1) throw std::invalid_argument("Версия протокола не поддерживается");
+            if (!message.contains("version") || !message.at("version").is_number_integer() || message.at("version") != 1)
+                throw std::invalid_argument("Версия протокола не поддерживается");
             if (message.contains("id") && message.at("id").is_string()) id = message.at("id").get<std::string>();
             const auto type = message.value("type", std::string{});
             const json payload = message.value("payload", json::object());
+            if (!payload.is_object()) throw std::invalid_argument("Payload должен быть JSON-объектом");
+
             if (type == "ui.ready") {
                 post(json{{"version", 1}, {"type", "host.ready"},
-                          {"payload", {{"tracking", tracking}, {"version", "0.1.0"}}}});
+                          {"payload", {{"tracking", isTracking()}, {"version", "0.1.0"}}}});
                 return;
             }
             if (id.empty() || id.size() > 64) throw std::invalid_argument("Некорректный идентификатор запроса");
@@ -133,7 +155,11 @@ struct ActivityWebViewHost::Impl {
                 const auto period = payload.value("period", std::string("today"));
                 reply(id, statistics(period));
             } else if (type == "tracking.pause" || type == "tracking.resume") {
-                tracking = type == "tracking.resume";
+                if (!tracker) throw std::runtime_error("Контроллер сбора активности недоступен");
+                const bool shouldPause = type == "tracking.pause";
+                if (shouldPause && !tracker->isPaused()) tracker->pause(activity::Clock::now());
+                if (!shouldPause && tracker->isPaused()) tracker->resumeTracking(activity::Clock::now());
+                const bool tracking = isTracking();
                 reply(id, json{{"tracking", tracking}, {"version", "0.1.0"}});
                 post(json{{"version", 1}, {"type", "tracking.state"}, {"payload", {{"tracking", tracking}}}});
             } else {
@@ -149,21 +175,26 @@ struct ActivityWebViewHost::Impl {
                 [this](HRESULT result, ICoreWebView2Controller* created) -> HRESULT {
                     if (FAILED(result) || !created) return result;
                     controller = created;
-                    controller->get_CoreWebView2(&webview);
+                    HRESULT hr = controller->get_CoreWebView2(&webview);
+                    if (FAILED(hr) || !webview) return FAILED(hr) ? hr : E_FAIL;
+
                     RECT bounds{};
                     GetClientRect(parent, &bounds);
                     controller->put_Bounds(bounds);
+
                     ComPtr<ICoreWebView2Settings> settings;
-                    webview->get_Settings(&settings);
-                    if (settings) {
+                    if (SUCCEEDED(webview->get_Settings(&settings)) && settings) {
                         settings->put_AreDevToolsEnabled(FALSE);
                         settings->put_AreDefaultContextMenusEnabled(FALSE);
                         settings->put_IsStatusBarEnabled(FALSE);
                         settings->put_IsZoomControlEnabled(TRUE);
                     }
-                    webview->SetVirtualHostNameToFolderMapping(
-                        L"appassets.local", (std::filesystem::path(moduleDirectory()) / L"ui").c_str(),
+                    const auto uiDirectory = (std::filesystem::path(moduleDirectory()) / L"ui").wstring();
+                    hr = webview->SetVirtualHostNameToFolderMapping(
+                        L"appassets.local", uiDirectory.c_str(),
                         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);
+                    if (FAILED(hr)) return hr;
+
                     webview->add_NavigationStarting(
                         Callback<ICoreWebView2NavigationStartingEventHandler>(
                             [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
@@ -174,17 +205,17 @@ struct ActivityWebViewHost::Impl {
                                     if (address.rfind(L"https://appassets.local/", 0) != 0) args->put_Cancel(TRUE);
                                 } else args->put_Cancel(TRUE);
                                 return S_OK;
-                            }).Get(), nullptr);
+                            }).Get(), &navigationToken);
                     webview->add_NewWindowRequested(
                         Callback<ICoreWebView2NewWindowRequestedEventHandler>(
                             [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
                                 return args->put_Handled(TRUE);
-                            }).Get(), nullptr);
+                            }).Get(), &newWindowToken);
                     webview->add_PermissionRequested(
                         Callback<ICoreWebView2PermissionRequestedEventHandler>(
                             [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
                                 return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
-                            }).Get(), nullptr);
+                            }).Get(), &permissionToken);
                     webview->add_WebMessageReceived(
                         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                             [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
@@ -193,11 +224,10 @@ struct ActivityWebViewHost::Impl {
                                 const std::string message = toUtf8(raw);
                                 CoTaskMemFree(raw);
                                 try { handle(json::parse(message)); }
-                                catch (const std::exception&) { /* malformed messages are ignored */ }
+                                catch (const std::exception&) { /* Invalid messages never reach native commands. */ }
                                 return S_OK;
-                            }).Get(), nullptr);
-                    webview->Navigate(L"https://appassets.local/index.html");
-                    return S_OK;
+                            }).Get(), &messageToken);
+                    return webview->Navigate(L"https://appassets.local/index.html");
                 }).Get());
     }
 };
@@ -208,16 +238,17 @@ ActivityWebViewHost& ActivityWebViewHost::instance() {
     static ActivityWebViewHost host;
     return host;
 }
-void ActivityWebViewHost::initialize(HWND parent, const std::filesystem::path& dataDirectory) {
+void ActivityWebViewHost::initialize(HWND parent, const std::filesystem::path& dataDirectory, activity::SessionTracker* tracker) {
     impl_->parent = parent;
     impl_->dataDirectory = dataDirectory;
+    impl_->tracker = tracker;
     const auto userData = (dataDirectory / L"WebView2").wstring();
     CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [this](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
                 if (FAILED(result) || !environment) {
                     MessageBoxW(impl_->parent, L"Не удалось запустить WebView2 Runtime. Установите Microsoft Edge WebView2 Runtime.", L"Activity Tracker", MB_ICONERROR | MB_OK);
-                    return result;
+                    return FAILED(result) ? result : E_FAIL;
                 }
                 impl_->environment = environment;
                 impl_->createController();
@@ -230,6 +261,12 @@ void ActivityWebViewHost::resize(int width, int height) {
     impl_->controller->put_Bounds(bounds);
 }
 void ActivityWebViewHost::shutdown() {
+    if (impl_->webview) {
+        impl_->webview->remove_NavigationStarting(impl_->navigationToken);
+        impl_->webview->remove_NewWindowRequested(impl_->newWindowToken);
+        impl_->webview->remove_PermissionRequested(impl_->permissionToken);
+        impl_->webview->remove_WebMessageReceived(impl_->messageToken);
+    }
     if (impl_->controller) impl_->controller->Close();
     impl_->webview.Reset();
     impl_->controller.Reset();
