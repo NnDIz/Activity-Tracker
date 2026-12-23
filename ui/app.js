@@ -86,6 +86,16 @@ async function loadSettings() {
         if (count) count.textContent = String(data.storedSegments ?? 0);
         const clear = $("#clearHistory");
         if (clear) clear.disabled = false;
+        const excluded = $("#excludedProcesses");
+        if (excluded) { excluded.value = Array.isArray(data.excludedProcesses) ? data.excludedProcesses.join("\n") : ""; excluded.disabled = false; }
+        const manual = $("#manualCategories");
+        if (manual) {
+            manual.value = data.manualCategories && typeof data.manualCategories === "object"
+                ? Object.entries(data.manualCategories).map(([name, category]) => name + " = " + category).join("\n") : "";
+            manual.disabled = false;
+        }
+        const saveRules = $("#saveAppRules");
+        if (saveRules) saveRules.disabled = false;
     } catch (error) {
         showError(error);
     }
@@ -95,6 +105,25 @@ $(".nav-link").forEach(button=>button.addEventListener("click",()=>{navigate(but
 $$(".period-button").forEach(button=>button.addEventListener("click",async()=>{currentPeriod=button.dataset.period;$$(".period-button").forEach(node=>node.classList.toggle("is-selected",node===button));if(hostReady){try{renderStats(await send("stats.get",{period:currentPeriod}));}catch(error){showError(error);}}}));
 $("#refreshButton").addEventListener("click",async()=>{try{renderStats(await send("stats.get",{period:currentPeriod}));}catch(error){showError(error);}});
 $("#retentionDays")?.addEventListener("change",async event=>{const select=event.currentTarget;select.disabled=true;try{const data=await send("settings.update",{retentionDays:Number(select.value)});$("#storedSegments").textContent=String(data.storedSegments??0);showSuccess("Срок хранения сохранён.");}catch(error){showError(error);await loadSettings();}finally{select.disabled=false;}});
+$("#saveAppRules")?.addEventListener("click",async()=>{
+    const button=$("#saveAppRules");button.disabled=true;
+    try{
+        const excluded=[...new Set($("#excludedProcesses").value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean))];
+        const manual={};
+        for(const raw of $("#manualCategories").value.split(/\\r?\\n/)){
+            const line=raw.trim();if(!line)continue;
+            const separator=line.indexOf("=");if(separator<1)throw new Error("Используйте формат: процесс = категория");
+            const process=line.slice(0,separator).trim();const category=line.slice(separator+1).trim();
+            if(!process||!category)throw new Error("В правиле должны быть указаны процесс и категория");
+            manual[process]=category;
+        }
+        const data=await send("settings.update",{excludedProcesses:excluded,manualCategories:manual});
+        $("#excludedProcesses").value=(data.excludedProcesses||[]).join("\n");
+        $("#manualCategories").value=Object.entries(data.manualCategories||{}).map(([name,category])=>name+" = "+category).join("\n");
+        showSuccess("Правила приложений сохранены.");
+        if(lastStats)renderStats(await send("stats.get",{period:currentPeriod}));
+    }catch(error){showError(error);}finally{button.disabled=false;}
+});
 $("#clearHistory")?.addEventListener("click",async()=>{if(!window.confirm("Удалить всю историю активности? Это действие нельзя отменить."))return;const button=$("#clearHistory");button.disabled=true;try{const data=await send("history.clear");$("#storedSegments").textContent=String(data.storedSegments??0);showSuccess("История очищена. Удалено записей: "+String(data.deletedSegments??0)+".");if(lastStats)renderStats(await send("stats.get",{period:currentPeriod}));}catch(error){showError(error);}finally{button.disabled=false;}});
 $("#trackingToggle").addEventListener("click",async()=>{if(!hostReady)return;try{const result=await send(tracking?"tracking.pause":"tracking.resume");tracking=Boolean(result.tracking);setConnection(true,result.version);}catch(error){showError(error);}});
 $("#timelineExport").addEventListener("click",()=>send("export.timeline",{period:currentPeriod}).then(result=>showSuccess(result.cancelled?"Экспорт отменён.":"Хронология экспортирована в CSV-файл.")).catch(showError));$("#reportExport").addEventListener("click",()=>send("export.report",{period:currentPeriod}).then(result=>showSuccess(result.cancelled?"Экспорт отменён.":"Отчёт экспортирован в CSV-файл.")).catch(showError));$("#manageRules").addEventListener("click",()=>send("categories.open").catch(showError));$("#addGoal").addEventListener("click",()=>send("goals.create").catch(showError));
