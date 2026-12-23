@@ -14,7 +14,6 @@
 #include <wrl.h>
 #include <WebView2.h>
 #include <nlohmann/json.hpp>
-#include <windows.h>
 #include <shobjidl.h>
 #include <fstream>
 #include <algorithm>
@@ -100,6 +99,7 @@ struct ActivityWebViewHost::Impl {
         todayParts.tm_hour = 0;
         todayParts.tm_min = 0;
         todayParts.tm_sec = 0;
+        todayParts.tm_isdst = -1;
         const auto todayStart = Clock::from_time_t(std::mktime(&todayParts));
 
         TimePoint from{};
@@ -110,6 +110,7 @@ struct ActivityWebViewHost::Impl {
             dayCount = 7;
             auto startParts = todayParts;
             startParts.tm_mday -= dayCount - 1;
+            startParts.tm_isdst = -1;
             from = Clock::from_time_t(std::mktime(&startParts));
         } else if (period == "month") {
             dayCount = 30;
@@ -221,9 +222,11 @@ struct ActivityWebViewHost::Impl {
         for (int offset = 0; offset < dayCount; ++offset) {
             auto dayParts = todayParts;
             dayParts.tm_mday -= (dayCount - 1 - offset);
+            dayParts.tm_isdst = -1;
             const auto dayStart = Clock::from_time_t(std::mktime(&dayParts));
             auto nextParts = dayParts;
             nextParts.tm_mday += 1;
+            nextParts.tm_isdst = -1;
             const auto dayEnd = Clock::from_time_t(std::mktime(&nextParts));
             std::chrono::milliseconds dayActive{0};
             for (const auto& segment : segments) {
@@ -291,11 +294,11 @@ struct ActivityWebViewHost::Impl {
         const std::time_t nowTime = Clock::to_time_t(now);
         std::tm today{};
         localtime_s(&today, &nowTime);
-        today.tm_hour = 0; today.tm_min = 0; today.tm_sec = 0;
+        today.tm_hour = 0; today.tm_min = 0; today.tm_sec = 0; today.tm_isdst = -1;
         const auto todayStart = Clock::from_time_t(std::mktime(&today));
         TimePoint from = todayStart;
-        if (period == "week") { today.tm_mday -= 6; from = Clock::from_time_t(std::mktime(&today)); }
-        else if (period == "month") { today.tm_mday -= 29; from = Clock::from_time_t(std::mktime(&today)); }
+        if (period == "week") { today.tm_mday -= 6; today.tm_isdst = -1; from = Clock::from_time_t(std::mktime(&today)); }
+        else if (period == "month") { today.tm_mday -= 29; today.tm_isdst = -1; from = Clock::from_time_t(std::mktime(&today)); }
         if (tracker) tracker->flush(now);
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
