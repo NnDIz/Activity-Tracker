@@ -129,7 +129,7 @@ struct ActivityWebViewHost::Impl {
         }
 
         if (tracker) tracker->flush(now); // Persist the currently open interval before querying.
-        ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+        activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto retentionValue = database.getSetting("retentionDays");
         if (retentionValue) {
             try {
@@ -382,7 +382,7 @@ struct ActivityWebViewHost::Impl {
         if (period == "week") { today.tm_mday -= 6; today.tm_isdst = -1; from = Clock::from_time_t(std::mktime(&today)); }
         else if (period == "month") { today.tm_mday -= 29; today.tm_isdst = -1; from = Clock::from_time_t(std::mktime(&today)); }
         if (tracker) tracker->flush(now);
-        ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+        activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
         if (!file) throw std::runtime_error("Не удалось открыть файл для записи");
@@ -487,7 +487,7 @@ struct ActivityWebViewHost::Impl {
                 throw std::invalid_argument("Некорректный идентификатор запроса");
             if (type == "settings.get") {
                 requirePayloadKeys({});
-                ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
                 const auto retention = database.getSetting("retentionDays").value_or("365");
                 int days = 365;
                 try { days = std::stoi(retention); } catch (...) { throw std::runtime_error("Некорректный срок хранения данных"); }
@@ -502,14 +502,14 @@ struct ActivityWebViewHost::Impl {
                 if (days != 0 && days != 30 && days != 90 && days != 180 && days != 365)
                     throw std::invalid_argument("Выберите срок хранения: 30, 90, 180, 365 дней или без ограничения");
                 if (tracker) tracker->flush(activity::Clock::now());
-                ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
                 database.setSetting("retentionDays", std::to_string(days));
                 if (days > 0) database.deleteBefore(activity::Clock::now() - std::chrono::hours(24LL * days));
                 reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()}});
             } else if (type == "history.clear") {
                 requirePayloadKeys({});
                 if (tracker) tracker->flush(activity::Clock::now());
-                ActivityDatabase database(dataDirectory / L"activity.sqlite3");
+                activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
                 const auto deleted = database.clearAll();
                 reply(id, json{{"deletedSegments", deleted}, {"storedSegments", database.segmentCount()}});
             } else if (type == "stats.get") {
