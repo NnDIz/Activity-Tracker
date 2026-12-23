@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 #include <wtsapi32.h>
+#include <shellapi.h>
 #include <memory>
 #include <filesystem>
 #include <cstdlib>
@@ -24,6 +25,10 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"ActivityTracker.MainWindow";
 constexpr UINT_PTR kSamplerTimer = 1;
 constexpr UINT kSamplerIntervalMs = 1000;
+constexpr UINT kTrayMessage = WM_APP + 41;
+constexpr UINT kTrayRestore = 4101;
+constexpr UINT kTrayToggleTracking = 4102;
+constexpr UINT kTrayExit = 4103;
 std::unique_ptr<activity::ActivityDatabase> g_database;
 std::unique_ptr<activity::SessionTracker> g_tracker;
 activity::windows::WindowsActivityCollector g_collector{false};
@@ -31,6 +36,8 @@ bool g_started = false;
 bool g_stopping = false;
 bool g_sessionNotificationsRegistered = false;
 bool g_samplingFaulted = false;
+bool g_trayAdded = false;
+NOTIFYICONDATAW g_tray{};
 activity::TimePoint g_lastDurableFlush{};
 
 std::filesystem::path localDataDirectory() {
@@ -45,6 +52,51 @@ std::filesystem::path localDataDirectory() {
     return root / L"ActivityTracker";
 }
 
+void updateTrayTip() {
+    if (!g_trayAdded) return;
+    wcscpy_s(g_tray.szTip, g_tracker && !g_tracker->isPaused()
+        ? L"Activity Tracker — сбор активен" : L"Activity Tracker — сбор приостановлен");
+    Shell_NotifyIconW(NIM_MODIFY, &g_tray);
+}
+void addTrayIcon(HWND hwnd) {
+    g_tray = {};
+    g_tray.cbSize = sizeof(g_tray);
+    g_tray.hWnd = hwnd;
+    g_tray.uID = 1;
+    g_tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    g_tray.uCallbackMessage = kTrayMessage;
+    g_tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wcscpy_s(g_tray.szTip, L"Activity Tracker");
+    g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_tray) != FALSE;
+    if (g_trayAdded) {
+        g_tray.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &g_tray);
+        updateTrayTip();
+    }
+}
+void removeTrayIcon() {
+    if (g_trayAdded) Shell_NotifyIconW(NIM_DELETE, &g_tray);
+    g_trayAdded = false;
+}
+void restoreWindow(HWND hwnd) {
+    ShowWindow(hwnd, SW_SHOW);
+    ShowWindow(hwnd, SW_RESTORE);
+    SetForegroundWindow(hwnd);
+}
+void showTrayMenu(HWND hwnd) {
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    AppendMenuW(menu, MF_STRING, kTrayRestore, L"Открыть Activity Tracker");
+    AppendMenuW(menu, MF_STRING, kTrayToggleTracking,
+        g_tracker && !g_tracker->isPaused() ? L"Приостановить сбор" : L"Возобновить сбор");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kTrayExit, L"Выход");
+    POINT point{};
+    GetCursorPos(&point);
+    SetForegroundWindow(hwnd);
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, point.x, point.y, 0, hwnd, nullptr);
+    DestroyMenu(menu);
+}
 void sampleActivity() {
     if (!g_tracker || g_stopping || g_samplingFaulted) return;
     const auto now = activity::Clock::now();
@@ -89,6 +141,7 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
                 throw std::runtime_error("Unable to start activity sampling timer");
             sampleActivity();
             ActivityWebViewHost::instance().initialize(hwnd, dataDirectory, g_tracker.get());
+            addTrayIcon(hwnd);
         } catch (const std::exception&) {
             KillTimer(hwnd, kSamplerTimer);
             if (g_sessionNotificationsRegistered) {
@@ -136,8 +189,30 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
         }
         return TRUE;
     case WM_SIZE:
+        if (wParam == SIZE_MINIMIZED && g_trayAdded) { ShowWindow(hwnd, SW_HIDE); return 0; }
         ActivityWebViewHost::instance().resize(LOWORD(lParam), HIWORD(lParam));
         return 0;
+    case WM_CLOSE:
+        if (g_trayAdded) { ShowWindow(hwnd, SW_HIDE); return 0; }
+        DestroyWindow(hwnd);
+        return 0;
+    case kTrayMessage:
+        if (lParam == WM_LBUTTONDBLCLK || lParam == NIN_SELECT || lParam == NIN_KEYSELECT)
+            restoreWindow(hwnd);
+        else if (lParam == WM_RBUTTONUP || lParam == WM_CONTEXTMENU)
+            showTrayMenu(hwnd);
+        return 0;
+    case WM_COMMAND:
+        if (LOWORD(wParam) == kTrayRestore) { restoreWindow(hwnd); return 0; }
+        if (LOWORD(wParam) == kTrayToggleTracking && g_tracker && !g_samplingFaulted) {
+            if (g_tracker->isPaused()) g_tracker->resumeTracking(activity::Clock::now());
+            else g_tracker->pause(activity::Clock::now());
+            updateTrayTip();
+            ActivityWebViewHost::instance().notifyTrackingState();
+            return 0;
+        }
+        if (LOWORD(wParam) == kTrayExit) { DestroyWindow(hwnd); return 0; }
+        break;
     case WM_GETMINMAXINFO: {
         auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
         info->ptMinTrackSize.x = 900;
@@ -146,6 +221,7 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     }
     case WM_DESTROY:
         g_stopping = true;
+        removeTrayIcon();
         KillTimer(hwnd, kSamplerTimer);
         if (g_sessionNotificationsRegistered) WTSUnRegisterSessionNotification(hwnd);
         if (g_tracker) {
