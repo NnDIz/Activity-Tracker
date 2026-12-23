@@ -63,20 +63,23 @@ Turn Activity Tracker into a complete Windows desktop application with a native 
 - No known critical/high security issue remains open at release.
 - README, privacy explanation, changelog, versioning, and release artifacts are complete.
 
-## Work status
+## Work status (current snapshot)
 
 - [x] Repository inventory and baseline review.
-- [x] Phase 1 issue created.
-- [x] Reconstruction branch created.
-- [x] Add the first C++ session-tracking core slice and regression tests (full parity with all .NET stats behavior remains pending).
-- [x] Add a read-only Win32 sampler for foreground process metadata and idle duration (session event integration and SQLite persistence remain pending).
-- [x] Define the versioned UI/native IPC contract (WebView2 host implementation remains pending).
-- [x] Add the initial HTML/CSS/JS interface shell (production data views and complete interactions remain pending).
-- [ ] Port complete statistics and heatmap behavior; implement exports, tray, goals, installer and updater.
-- [ ] Complete current CI on the latest commit and validate on real Windows hardware at 100–200% DPI.
+- [x] Reconstruction branch and draft PR; `main` remains unchanged.
+- [x] C++17 activity state machine and regression tests.
+- [x] Win32 foreground-process sampler, idle detection and session/power notifications.
+- [x] SQLite persistence with transactional writes, range reads, integrity checks and guarded schema versioning.
+- [x] WebView2 host, local virtual origin, navigation/permission restrictions and versioned IPC allowlist.
+- [x] Period summaries, hourly/daily aggregation, application ranking and recent timeline.
+- [x] Native CSV export for timeline and application report.
+- [x] HTML/CSS/JS data views, empty/error states and responsive layout.
+- [ ] Complete parity with legacy .NET behavior, including persistent exclusions and category rules.
+- [ ] Implement goals, retention controls, deletion/backup, tray, installer, updater and rollback.
+- [ ] Add automated UI/integration tests and validate on real Windows hardware at 100–200% DPI.
+- [ ] Confirm latest Windows and Linux native CI after the most recent structural-audit changes.
 
-This plan is a target specification, not a claim that the listed features are already implemented or tested.
-
+The checked items indicate code has been added to this branch; they do not imply release acceptance or successful testing on every commit. See the latest GitHub Actions runs for current validation status.
 
 ## Progress update (2026-12-23)
 
@@ -105,11 +108,29 @@ Added the first Windows desktop-host implementation slice on the reconstruction 
 - Window-title collection is now actually skipped unless explicitly enabled; process names remain the default tracking metadata.
 - WebView2 SDK is pinned to Microsoft.Web.WebView2 1.0.4402.50 in the Windows CI setup; nlohmann-json is added through the vcpkg manifest.
 
-Important limitations still open:
-- The Windows WebView2 target has not yet passed CI or been launched on a real Windows machine.
-- The UI currently receives summary metrics and top applications. Timeline rows, hourly chart, heatmap, category editing, goals, exports, and settings persistence still need implementation.
-- Session collection is currently timer-based. More complete recovery, startup/shutdown edge cases, and battery/sleep validation are still required.
-- The WebView2 Runtime must be present on the target machine; installer/bootstrapper work is not included in this slice.
-- No installer or updater is produced by this milestone.
+Remaining limitations after the later analytics integration:
+- The latest native CI run must pass after the structural-audit fixes; earlier green runs do not validate later commits.
+- The UI is syntax-checked but still needs visual and interaction testing inside the actual WebView2 host.
+- Session collection is timer-based (one-second sampling); missed very short foreground switches are possible.
+- Persistent user-defined category rules, exclusions, goals, retention/deletion, tray integration, installer and updater are not implemented.
+- The WebView2 Runtime must be present on the target machine; no bootstrapper is included.
 
 Treat this as an integration milestone under active validation, not a release-ready desktop application.
+
+
+## Structural audit corrections (2026-12-23)
+
+A full pass over the current branch found and corrected additional edge cases:
+- SessionTracker now refreshes optional window metadata when the process remains the same, without splitting the process-duration segment; a repeated start closes the previous open interval instead of discarding it.
+- SQLite initialization now reads `user_version`, refuses databases created by a newer application version, performs initial schema setup transactionally, and closes the handle if initialization fails.
+- SQLite bind/reset results are checked rather than silently ignored.
+- Calendar calculations explicitly ask the C runtime to resolve DST for each local date.
+- Application totals and CSV reports merge process-name variants case-insensitively.
+- WebView2 messages are checked against the local app origin and size limit before JSON parsing; request IDs are restricted to a small safe character set.
+- WebView2 controller setup now checks security configuration and event-registration failures instead of leaving a blank or partially protected window.
+- Native test assertions use a project-local check macro so Release builds do not compile the checks away.
+- The SQLite compatibility test verifies that a newer schema version is rejected without being downgraded.
+- CI now explicitly configures x64 on Windows and pins the x64 vcpkg triplets.
+- Git ignore rules cover SQLite WAL/SHM sidecars and downloaded native dependency directories.
+- Dashboard labels were corrected where the actual data is a daily total rather than a 7×24 heatmap; timeline count now distinguishes displayed rows from total rows.
+
