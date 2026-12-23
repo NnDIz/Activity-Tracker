@@ -51,6 +51,7 @@ if(WIN32)
         wtsapi32
         ole32
         shell32
+        advapi32
     )
     target_compile_definitions(activity_tracker PRIVATE
         WIN32_LEAN_AND_MEAN
