@@ -21,6 +21,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check UI JavaScript syntax
+        run: node --check ui/app.js
       - name: Configure
         run: cmake -S native -B build/native
       - name: Build
