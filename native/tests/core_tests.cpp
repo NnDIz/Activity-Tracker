@@ -48,6 +48,30 @@ int main() {
         assert(out[0].duration() == 10min);
     });
 
+    test("same-process title metadata refreshes without splitting duration", [] {
+        std::vector<Segment> out;
+        SessionTracker tracker(5min, [&](const Segment& s) { out.push_back(s); });
+        tracker.start(at(0), app("chrome", "First title"));
+        tracker.foregroundChanged(app("chrome", "Latest title"), at(5));
+        tracker.flush(at(8));
+        tracker.stop(at(10));
+        assert(out.size() == 2);
+        assert(out[0].start == at(0) && out[0].end == at(8));
+        assert(out[0].title == "Latest title");
+        assert(out[1].start == at(8) && out[1].end == at(10));
+    });
+
+    test("starting an already running tracker closes the previous segment", [] {
+        std::vector<Segment> out;
+        SessionTracker tracker(5min, [&](const Segment& s) { out.push_back(s); });
+        tracker.start(at(0), app("first"));
+        tracker.start(at(5), app("second"));
+        tracker.stop(at(9));
+        assert(out.size() == 2);
+        assert(out[0].processName == "first" && out[0].end == at(5));
+        assert(out[1].processName == "second" && out[1].start == at(5));
+    });
+
     test("switching process splits segment", [] {
         std::vector<Segment> out;
         SessionTracker tracker(5min, [&](const Segment& s) { out.push_back(s); });
