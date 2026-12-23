@@ -13,6 +13,7 @@ public:
     void resize(int width, int height);
     void shutdown();
     void reportTrackingFailure(const std::wstring& message);
+    void notifyTrackingState();
 
 private:
     ActivityWebViewHost();
