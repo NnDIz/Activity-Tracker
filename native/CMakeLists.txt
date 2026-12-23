@@ -69,7 +69,7 @@ endif()
 add_executable(activity_core_tests
     tests/core_tests.cpp
 )
-target_link_libraries(activity_core_tests PRIVATE activity_core)
+target_link_libraries(activity_core_tests PRIVATE activity_core unofficial::sqlite3::sqlite3)
 
 enable_testing()
 add_test(NAME activity_core_tests COMMAND activity_core_tests)
