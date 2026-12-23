@@ -7,6 +7,7 @@
 #include <iostream>
 #include <filesystem>
 #include <stdexcept>
+#include <sqlite3.h>
 #include <vector>
 
 using namespace std::chrono_literals;
@@ -257,6 +258,33 @@ int main() {
         std::filesystem::remove(path, ec);
         std::filesystem::remove(path.string() + "-wal", ec);
         std::filesystem::remove(path.string() + "-shm", ec);
+    });
+
+    test("newer SQLite schema is rejected without downgrade", [] {
+        const auto path = std::filesystem::temp_directory_path() / "activity_tracker_future_schema_test.sqlite";
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+        sqlite3* raw = nullptr;
+        CHECK(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
+        CHECK(sqlite3_exec(raw, "PRAGMA user_version=2;", nullptr, nullptr, nullptr) == SQLITE_OK);
+        CHECK(sqlite3_close(raw) == SQLITE_OK);
+
+        bool rejected = false;
+        try {
+            activity::ActivityDatabase db(path);
+        } catch (const std::runtime_error&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+
+        CHECK(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
+        sqlite3_stmt* statement = nullptr;
+        CHECK(sqlite3_prepare_v2(raw, "PRAGMA user_version;", -1, &statement, nullptr) == SQLITE_OK);
+        CHECK(sqlite3_step(statement) == SQLITE_ROW);
+        CHECK(sqlite3_column_int(statement, 0) == 2);
+        sqlite3_finalize(statement);
+        CHECK(sqlite3_close(raw) == SQLITE_OK);
+        std::filesystem::remove(path, ec);
     });
 
     std::cout << passed << " native core tests passed\n";
