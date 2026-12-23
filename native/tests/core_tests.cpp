@@ -287,6 +287,7 @@ int main() {
             live.append(Segment{at(0), at(15), State::Active, std::string("code"), std::string("Project")});
             live.setSetting("retentionDays", "90");
             live.setSetting("excludedProcesses", "[\"game.exe\"]");
+            { std::ofstream previousBackup(backupPath, std::ios::binary); previousBackup << "old incomplete backup"; }
             live.backupTo(backupPath);
             CHECK(std::filesystem::exists(backupPath));
 
