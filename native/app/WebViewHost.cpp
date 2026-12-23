@@ -19,6 +19,7 @@
 #include <fstream>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cctype>
 #include <cstdint>
 #include <ctime>
