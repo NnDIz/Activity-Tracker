@@ -493,19 +493,63 @@ struct ActivityWebViewHost::Impl {
                 try { days = std::stoi(retention); } catch (...) { throw std::runtime_error("Некорректный срок хранения данных"); }
                 if (days != 0 && days != 30 && days != 90 && days != 180 && days != 365)
                     throw std::runtime_error("Недопустимый срок хранения данных");
-                reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()}});
+                const excluded = json::parse(database.getSetting("excludedProcesses").value_or("[]"));
+                const manual = json::parse(database.getSetting("manualCategories").value_or("{}"));
+                if (!excluded.is_array() || !manual.is_object()) throw std::runtime_error("Повреждены настройки приложений");
+                reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()},
+                    {"excludedProcesses", excluded}, {"manualCategories", manual}});
             } else if (type == "settings.update") {
-                requirePayloadKeys({"retentionDays"});
-                if (!payload.contains("retentionDays") || !payload["retentionDays"].is_number_integer())
-                    throw std::invalid_argument("Срок хранения должен быть целым числом");
-                const int days = payload["retentionDays"].get<int>();
-                if (days != 0 && days != 30 && days != 90 && days != 180 && days != 365)
-                    throw std::invalid_argument("Выберите срок хранения: 30, 90, 180, 365 дней или без ограничения");
-                if (tracker) tracker->flush(activity::Clock::now());
+                requirePayloadKeys({"retentionDays", "excludedProcesses", "manualCategories"});
                 activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
-                database.setSetting("retentionDays", std::to_string(days));
-                if (days > 0) database.deleteBefore(activity::Clock::now() - std::chrono::hours(24LL * days));
-                reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()}});
+                int days = 365;
+                if (payload.contains("retentionDays")) {
+                    if (!payload["retentionDays"].is_number_integer()) throw std::invalid_argument("Срок хранения должен быть целым числом");
+                    days = payload["retentionDays"].get<int>();
+                    if (days != 0 && days != 30 && days != 90 && days != 180 && days != 365)
+                        throw std::invalid_argument("Выберите срок хранения: 30, 90, 180, 365 дней или без ограничения");
+                    database.setSetting("retentionDays", std::to_string(days));
+                    if (days > 0) database.deleteBefore(activity::Clock::now() - std::chrono::hours(24LL * days));
+                } else {
+                    try { days = std::stoi(database.getSetting("retentionDays").value_or("365")); }
+                    catch (...) { throw std::runtime_error("Некорректный срок хранения данных"); }
+                }
+                if (payload.contains("excludedProcesses")) {
+                    const auto& values = payload["excludedProcesses"];
+                    if (!values.is_array() || values.size() > 200) throw std::invalid_argument("Список исключений должен содержать не более 200 приложений");
+                    std::set<std::string> unique;
+                    json clean = json::array();
+                    for (const auto& value : values) {
+                        if (!value.is_string()) throw std::invalid_argument("Имя приложения должно быть строкой");
+                        auto name = value.get<std::string>();
+                        if (name.empty() || name.size() > 128 || name.find_first_of("/\\\\:") != std::string::npos)
+                            throw std::invalid_argument("Некорректное имя процесса");
+                        name = activity::Categorizer::normalize(name);
+                        if (!name.empty() && unique.insert(name).second) clean.push_back(name);
+                    }
+                    database.setSetting("excludedProcesses", clean.dump());
+                }
+                if (payload.contains("manualCategories")) {
+                    const auto& values = payload["manualCategories"];
+                    if (!values.is_object() || values.size() > 200) throw std::invalid_argument("Правила категорий должны быть JSON-объектом до 200 записей");
+                    json clean = json::object();
+                    const std::set<std::string> allowed{activity::Categories::Work, activity::Categories::Study,
+                        activity::Categories::Programming, activity::Categories::Communication, activity::Categories::Entertainment,
+                        activity::Categories::Games, activity::Categories::Multimedia, activity::Categories::Browsers,
+                        activity::Categories::System, activity::Categories::Other};
+                    for (auto it = values.begin(); it != values.end(); ++it) {
+                        if (it.key().empty() || it.key().size() > 128 || !it.value().is_string())
+                            throw std::invalid_argument("Некорректное правило категории");
+                        const auto category = it.value().get<std::string>();
+                        if (!allowed.contains(category)) throw std::invalid_argument("Выбрана неизвестная категория");
+                        clean[activity::Categorizer::normalize(it.key())] = category;
+                    }
+                    database.setSetting("manualCategories", clean.dump());
+                }
+                if (tracker) tracker->flush(activity::Clock::now());
+                const auto excluded = json::parse(database.getSetting("excludedProcesses").value_or("[]"));
+                const auto manual = json::parse(database.getSetting("manualCategories").value_or("{}"));
+                reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()},
+                    {"excludedProcesses", excluded}, {"manualCategories", manual}});
             } else if (type == "history.clear") {
                 requirePayloadKeys({});
                 if (tracker) tracker->flush(activity::Clock::now());
