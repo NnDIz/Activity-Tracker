@@ -210,7 +210,11 @@ struct ActivityWebViewHost::Impl {
                         settings->put_IsZoomControlEnabled(TRUE);
                     }
                     const auto uiDirectory = (std::filesystem::path(moduleDirectory()) / L"ui").wstring();
-                    hr = webview->SetVirtualHostNameToFolderMapping(
+                    // Virtual-host mapping is exposed by ICoreWebView2_3, not the base interface.
+                    ComPtr<ICoreWebView2_3> webview3;
+                    hr = webview.As(&webview3);
+                    if (FAILED(hr) || !webview3) return FAILED(hr) ? hr : E_NOINTERFACE;
+                    hr = webview3->SetVirtualHostNameToFolderMapping(
                         L"appassets.local", uiDirectory.c_str(),
                         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);
                     if (FAILED(hr)) return hr;
