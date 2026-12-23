@@ -1,4 +1,6 @@
 #include "../core/ActivityCore.hpp"
+#include "../core/Categorizer.hpp"
+#include "../core/CsvExporter.hpp"
 
 #include <cassert>
 #include <chrono>
