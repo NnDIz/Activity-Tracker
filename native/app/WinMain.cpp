@@ -30,6 +30,7 @@ std::unique_ptr<activity::SessionTracker> g_tracker;
 activity::windows::WindowsActivityCollector g_collector{false};
 bool g_started = false;
 bool g_stopping = false;
+bool g_sessionNotificationsRegistered = false;
 
 std::filesystem::path localDataDirectory() {
     wchar_t* raw = nullptr;
@@ -65,8 +66,13 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             g_tracker = std::make_unique<activity::SessionTracker>(
                 std::chrono::minutes(5),
                 [](const activity::Segment& segment) { if (g_database) g_database->append(segment); });
-            WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
-            SetTimer(hwnd, kSamplerTimer, kSamplerIntervalMs, nullptr);
+            g_sessionNotificationsRegistered = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) != FALSE;
+            if (!g_sessionNotificationsRegistered) {
+                MessageBoxW(hwnd, L"Windows не разрешила получать события блокировки сеанса. Время блокировки может учитываться неточно.",
+                            L"Activity Tracker", MB_ICONWARNING | MB_OK);
+            }
+            if (SetTimer(hwnd, kSamplerTimer, kSamplerIntervalMs, nullptr) == 0)
+                throw std::runtime_error("Unable to start activity sampling timer");
             sampleActivity();
             ActivityWebViewHost::instance().initialize(hwnd, localDataDirectory(), g_tracker.get());
         } catch (const std::exception&) {
@@ -106,7 +112,7 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
     case WM_DESTROY:
         g_stopping = true;
         KillTimer(hwnd, kSamplerTimer);
-        WTSUnRegisterSessionNotification(hwnd);
+        if (g_sessionNotificationsRegistered) WTSUnRegisterSessionNotification(hwnd);
         if (g_tracker) g_tracker->flush(activity::Clock::now());
         ActivityWebViewHost::instance().shutdown();
         g_tracker.reset();
