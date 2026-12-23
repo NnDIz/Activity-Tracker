@@ -82,7 +82,9 @@ async function loadSettings() {
             select.value = String(data.retentionDays);
             select.disabled = false;
         }
-        const autoStart = $("#autoStart");\n        if (autoStart) { autoStart.checked = Boolean(data.autoStart); autoStart.disabled = false; }\n        const count = $("#storedSegments");
+        const autoStart = $("#autoStart");
+        if (autoStart) { autoStart.checked = Boolean(data.autoStart); autoStart.disabled = false; }
+        const count = $("#storedSegments");
         if (count) count.textContent = String(data.storedSegments ?? 0);
         const clear = $("#clearHistory");
         if (clear) clear.disabled = false;
@@ -104,7 +106,8 @@ function navigate(page){const target=$("#page-"+page);if(!target)return;$(".page
 $(".nav-link").forEach(button=>button.addEventListener("click",()=>{navigate(button.dataset.page);if(button.dataset.page==="settings")loadSettings();}));$$("[data-go]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.go)));$("#settingsShortcut").addEventListener("click",()=>{navigate("settings");loadSettings();});
 $$(".period-button").forEach(button=>button.addEventListener("click",async()=>{currentPeriod=button.dataset.period;$$(".period-button").forEach(node=>node.classList.toggle("is-selected",node===button));if(hostReady){try{renderStats(await send("stats.get",{period:currentPeriod}));}catch(error){showError(error);}}}));
 $("#refreshButton").addEventListener("click",async()=>{try{renderStats(await send("stats.get",{period:currentPeriod}));}catch(error){showError(error);}});
-$("#autoStart")?.addEventListener("change",async event=>{const control=event.currentTarget;control.disabled=true;try{const data=await send("settings.update",{autoStart:control.checked});control.checked=Boolean(data.autoStart);showSuccess(control.checked?"Автозапуск Windows включён.":"Автозапуск Windows отключён.");}catch(error){showError(error);await loadSettings();}finally{control.disabled=false;}});\n$("#retentionDays")?.addEventListener("change",async event=>{const select=event.currentTarget;select.disabled=true;try{const data=await send("settings.update",{retentionDays:Number(select.value)});$("#storedSegments").textContent=String(data.storedSegments??0);showSuccess("Срок хранения сохранён.");}catch(error){showError(error);await loadSettings();}finally{select.disabled=false;}});
+$("#autoStart")?.addEventListener("change",async event=>{const control=event.currentTarget;control.disabled=true;try{const data=await send("settings.update",{autoStart:control.checked});control.checked=Boolean(data.autoStart);showSuccess(control.checked?"Автозапуск Windows включён.":"Автозапуск Windows отключён.");}catch(error){showError(error);await loadSettings();}finally{control.disabled=false;}});
+$("#retentionDays")?.addEventListener("change",async event=>{const select=event.currentTarget;select.disabled=true;try{const data=await send("settings.update",{retentionDays:Number(select.value)});$("#storedSegments").textContent=String(data.storedSegments??0);showSuccess("Срок хранения сохранён.");}catch(error){showError(error);await loadSettings();}finally{select.disabled=false;}});
 $("#saveAppRules")?.addEventListener("click",async()=>{
     const button=$("#saveAppRules");button.disabled=true;
     try{
