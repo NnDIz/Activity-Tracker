@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <ctime>
 #include <cwchar>
+#include <initializer_list>
 #include <map>
 #include <set>
 #include <stdexcept>
