@@ -92,7 +92,7 @@ Implemented in this branch:
 - CI checks JavaScript syntax and builds/tests the native core on Windows and Linux.
 - Git ignore rules exclude local activity databases, logs, exports and build output.
 
-The native core and sampler had successful Windows/Linux CI on earlier commits in this branch. The newest privacy and ignore-rule changes must still pass the latest workflow run. The UI has syntax validation but has not yet been visually exercised inside a real WebView2 host.
+The native core and WebView2 host compiled successfully on an earlier commit in this branch. That result does not validate later analytics and structural-audit changes. The current head must pass its own Windows/Linux workflow. The UI is syntax-checked but has not yet been visually exercised inside a real WebView2 host.
 
 
 ## Desktop host implementation update (2026-12-23)
@@ -102,7 +102,7 @@ Added the first Windows desktop-host implementation slice on the reconstruction 
 - WebView2 host using a virtual HTTPS asset origin mapped to the packaged local UI directory.
 - Navigation is restricted to the app asset origin; new windows are blocked; browser permissions are denied; developer tools and context menus are disabled.
 - A version-1 JSON message bridge with a 16 KiB request limit, message-shape checks, explicit command allowlist, and structured unsupported-command errors.
-- The bridge now reads persisted SQLite segments to produce real period totals and top-application usage; it does not fabricate metrics.
+- The bridge reads persisted SQLite segments for period totals, hourly/daily aggregation, application ranking, recent timeline rows and CSV export; it does not fabricate metrics.
 - Pause/resume commands are connected to the native SessionTracker rather than merely changing a UI flag.
 - Windows session lock/unlock and suspend/resume notifications are wired into the tracker.
 - Window-title collection is now actually skipped unless explicitly enabled; process names remain the default tracking metadata.
