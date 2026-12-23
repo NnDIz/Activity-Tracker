@@ -34,9 +34,18 @@ jobs:
       - name: Install native dependencies (Linux)
         if: runner.os == 'Linux'
         run: vcpkg install --triplet x64-linux
+      - name: Download WebView2 SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $packageDir = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.Web.WebView2"
+          New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
+          $package = Join-Path $env:RUNNER_TEMP "microsoft.web.webview2.1.0.4402.50.nupkg"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg" -OutFile $package
+          Expand-Archive -LiteralPath $package -DestinationPath $packageDir -Force
       - name: Configure (Windows)
         if: runner.os == 'Windows'
-        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DWEBVIEW2_SDK_DIR="${{ github.workspace }}/packages/Microsoft.Web.WebView2/build/native"
       - name: Configure (Linux)
         if: runner.os == 'Linux'
         run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
