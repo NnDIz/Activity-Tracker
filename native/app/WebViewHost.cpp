@@ -139,11 +139,28 @@ struct ActivityWebViewHost::Impl {
                 throw std::runtime_error("Некорректная настройка срока хранения данных");
             }
         }
-        const auto segments = database.load(from, now);
-        const auto analytics = AnalyticsCalculator::compute(segments, from, now);
+        auto segments = database.load(from, now);
+        activity::AnalyticsOptions analyticsOptions;
+        const auto excludedJson = json::parse(database.getSetting("excludedProcesses").value_or("[]"));
+        const auto manualJson = json::parse(database.getSetting("manualCategories").value_or("{}"));
+        if (!excludedJson.is_array() || !manualJson.is_object())
+            throw std::runtime_error("Повреждены настройки приложений и категорий");
+        for (const auto& item : excludedJson) {
+            if (!item.is_string()) throw std::runtime_error("Некорректный список исключений приложений");
+            analyticsOptions.excludedProcesses.insert(item.get<std::string>());
+        }
+        for (auto it = manualJson.begin(); it != manualJson.end(); ++it) {
+            if (!it.value().is_string()) throw std::runtime_error("Некорректные правила категорий");
+            analyticsOptions.manualCategories[it.key()] = it.value().get<std::string>();
+        }
+        segments.erase(std::remove_if(segments.begin(), segments.end(), [&](const activity::Segment& segment) {
+            return segment.state == activity::State::Active && segment.processName &&
+                analyticsOptions.excludedProcesses.contains(activity::Categorizer::normalize(*segment.processName));
+        }), segments.end());
+        const auto analytics = AnalyticsCalculator::compute(segments, from, now, analyticsOptions);
         const auto previousFrom = from - (now - from);
         const auto previousSegments = database.load(previousFrom, from);
-        const auto previousAnalytics = AnalyticsCalculator::compute(previousSegments, previousFrom, from);
+        const auto previousAnalytics = AnalyticsCalculator::compute(previousSegments, previousFrom, from, analyticsOptions);
         const auto activeChange = AnalyticsCalculator::percentChange(analytics.active, previousAnalytics.active);
         const auto productiveChange = AnalyticsCalculator::percentChange(analytics.productive, previousAnalytics.productive);
         const auto percentLabel = [](const std::optional<double>& value) -> json {
@@ -180,7 +197,7 @@ struct ActivityWebViewHost::Impl {
             sessionProcess.reset();
             sessionDuration = std::chrono::milliseconds{0};
         };
-        Categorizer categorizer;
+        Categorizer categorizer({}, analyticsOptions.manualCategories);
 
         json timeline = json::array();
         for (const auto& segment : segments) {
