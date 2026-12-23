@@ -510,8 +510,8 @@ struct ActivityWebViewHost::Impl {
                 try { days = std::stoi(retention); } catch (...) { throw std::runtime_error("Некорректный срок хранения данных"); }
                 if (days != 0 && days != 30 && days != 90 && days != 180 && days != 365)
                     throw std::runtime_error("Недопустимый срок хранения данных");
-                const excluded = json::parse(database.getSetting("excludedProcesses").value_or("[]"));
-                const manual = json::parse(database.getSetting("manualCategories").value_or("{}"));
+                const auto excluded = json::parse(database.getSetting("excludedProcesses").value_or("[]"));
+                const auto manual = json::parse(database.getSetting("manualCategories").value_or("{}"));
                 if (!excluded.is_array() || !manual.is_object()) throw std::runtime_error("Повреждены настройки приложений");
                 reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()},
                     {"excludedProcesses", excluded}, {"manualCategories", manual}});
