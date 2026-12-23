@@ -7,6 +7,7 @@
 #endif
 #include "WebViewHost.hpp"
 #include "../core/ActivityDatabase.hpp"
+#include "../core/Categorizer.hpp"
 #include <windows.h>
 #include <unknwn.h>
 #include <wrl.h>
@@ -90,19 +91,28 @@ struct ActivityWebViewHost::Impl {
     json statistics(const std::string& period) {
         using namespace activity;
         const auto now = Clock::now();
+        const std::time_t nowTime = Clock::to_time_t(now);
+        std::tm todayParts{};
+        localtime_s(&todayParts, &nowTime);
+        todayParts.tm_hour = 0;
+        todayParts.tm_min = 0;
+        todayParts.tm_sec = 0;
+        const auto todayStart = Clock::from_time_t(std::mktime(&todayParts));
+
         TimePoint from{};
+        int dayCount = 1;
         if (period == "today") {
-            const std::time_t localNow = Clock::to_time_t(now);
-            std::tm localParts{};
-            localtime_s(&localParts, &localNow);
-            localParts.tm_hour = 0;
-            localParts.tm_min = 0;
-            localParts.tm_sec = 0;
-            from = Clock::from_time_t(std::mktime(&localParts));
+            from = todayStart;
         } else if (period == "week") {
-            from = now - std::chrono::hours(24 * 7);
+            dayCount = 7;
+            auto startParts = todayParts;
+            startParts.tm_mday -= dayCount - 1;
+            from = Clock::from_time_t(std::mktime(&startParts));
         } else if (period == "month") {
-            from = now - std::chrono::hours(24 * 30);
+            dayCount = 30;
+            auto startParts = todayParts;
+            startParts.tm_mday -= dayCount - 1;
+            from = Clock::from_time_t(std::mktime(&startParts));
         } else {
             throw std::invalid_argument("Недопустимый период статистики");
         }
@@ -111,9 +121,13 @@ struct ActivityWebViewHost::Impl {
         const auto segments = database.load(from, now);
         std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0};
         std::map<std::string, std::chrono::milliseconds> appTimes;
+        std::map<std::string, std::chrono::milliseconds> categoryTimes;
         std::size_t activeSessions = 0;
         bool inActive = false;
         TimePoint lastActiveEnd{};
+        Categorizer categorizer;
+
+        json timeline = json::array();
         for (const auto& segment : segments) {
             const auto clippedStart = std::max(segment.start, from);
             const auto clippedEnd = std::min(segment.end, now);
@@ -125,13 +139,32 @@ struct ActivityWebViewHost::Impl {
                 if (!inActive || clippedStart > lastActiveEnd + std::chrono::minutes(1)) ++activeSessions;
                 inActive = true;
                 lastActiveEnd = clippedEnd;
-                if (segment.processName && !segment.processName->empty()) appTimes[*segment.processName] += duration;
+                if (segment.processName && !segment.processName->empty()) {
+                    appTimes[*segment.processName] += duration;
+                    categoryTimes[categorizer.categorize(segment.processName, segment.title)] += duration;
+                }
                 break;
             case State::Idle: idle += duration; inActive = false; break;
             case State::Locked: locked += duration; inActive = false; break;
             case State::Sleep: sleep += duration; inActive = false; break;
             }
+
+            std::tm startLocal{};
+            const auto startTime = Clock::to_time_t(clippedStart);
+            localtime_s(&startLocal, &startTime);
+            char dateBuffer[16]{};
+            std::strftime(dateBuffer, sizeof(dateBuffer), "%d.%m.%Y", &startLocal);
+            timeline.push_back({
+                {"start", static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(clippedStart.time_since_epoch()).count())},
+                {"end", static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(clippedEnd.time_since_epoch()).count())},
+                {"date", dateBuffer},
+                {"state", segment.state == State::Active ? "active" : segment.state == State::Idle ? "idle" : segment.state == State::Locked ? "locked" : "sleep"},
+                {"process", segment.processName.value_or("")},
+                {"title", segment.title.value_or("")},
+                {"durationMs", duration.count()}
+            });
         }
+
         const auto average = activeSessions
             ? active / static_cast<std::int64_t>(activeSessions)
             : std::chrono::milliseconds{0};
@@ -139,15 +172,84 @@ struct ActivityWebViewHost::Impl {
         std::sort(ranked.begin(), ranked.end(), [](const auto& left, const auto& right) {
             return left.second > right.second;
         });
+        json apps = json::array();
         json topApps = json::array();
-        for (std::size_t i = 0; i < std::min<std::size_t>(6, ranked.size()); ++i) {
-            topApps.push_back({{"name", ranked[i].first}, {"time", durationLabel(ranked[i].second)}});
+        for (std::size_t i = 0; i < ranked.size(); ++i) {
+            const auto category = categorizer.categorize(std::optional<std::string>(ranked[i].first), std::nullopt);
+            const auto share = active.count() > 0
+                ? (100.0 * static_cast<double>(ranked[i].second.count()) / static_cast<double>(active.count()))
+                : 0.0;
+            const json item{{"name", ranked[i].first}, {"category", category},
+                            {"time", durationLabel(ranked[i].second)}, {"durationMs", ranked[i].second.count()},
+                            {"share", share}};
+            apps.push_back(item);
+            if (i < 6) topApps.push_back({{"name", ranked[i].first}, {"time", durationLabel(ranked[i].second)}});
         }
+
+        json hourly = json::array();
+        for (int hour = 0; hour < 24; ++hour) {
+            std::chrono::milliseconds bucket{0};
+            for (const auto& segment : segments) {
+                if (segment.state != State::Active) continue;
+                auto cursor = std::max(segment.start, todayStart);
+                const auto finish = std::min(segment.end, now);
+                while (cursor < finish) {
+                    const auto cursorTime = Clock::to_time_t(cursor);
+                    std::tm parts{};
+                    localtime_s(&parts, &cursorTime);
+                    const int bucketHour = parts.tm_hour;
+                    parts.tm_min = 0; parts.tm_sec = 0; parts.tm_isdst = -1;
+                    parts.tm_hour += 1;
+                    auto next = Clock::from_time_t(std::mktime(&parts));
+                    if (next <= cursor) next = cursor + std::chrono::hours(1);
+                    const auto overlapEnd = std::min(finish, next);
+                    if (bucketHour == hour && overlapEnd > cursor)
+                        bucket += std::chrono::duration_cast<std::chrono::milliseconds>(overlapEnd - cursor);
+                    cursor = overlapEnd;
+                }
+            }
+            hourly.push_back({{"hour", hour}, {"label", (hour < 10 ? "0" : "") + std::to_string(hour)},
+                              {"durationMs", bucket.count()}});
+        }
+
+        json daily = json::array();
+        for (int offset = 0; offset < dayCount; ++offset) {
+            auto dayParts = todayParts;
+            dayParts.tm_mday -= (dayCount - 1 - offset);
+            const auto dayStart = Clock::from_time_t(std::mktime(&dayParts));
+            auto nextParts = dayParts;
+            nextParts.tm_mday += 1;
+            const auto dayEnd = Clock::from_time_t(std::mktime(&nextParts));
+            std::chrono::milliseconds dayActive{0};
+            for (const auto& segment : segments) {
+                if (segment.state != State::Active) continue;
+                const auto overlapStart = std::max(segment.start, dayStart);
+                const auto overlapEnd = std::min(segment.end, std::min(dayEnd, now));
+                if (overlapEnd > overlapStart)
+                    dayActive += std::chrono::duration_cast<std::chrono::milliseconds>(overlapEnd - overlapStart);
+            }
+            const auto dayTime = Clock::to_time_t(dayStart);
+            std::tm labelParts{};
+            localtime_s(&labelParts, &dayTime);
+            char label[16]{};
+            std::strftime(label, sizeof(label), "%d.%m", &labelParts);
+            daily.push_back({{"date", label}, {"durationMs", dayActive.count()}});
+        }
+
+        if (timeline.size() > 500) {
+            json recent = json::array();
+            for (std::size_t i = timeline.size() - 500; i < timeline.size(); ++i) recent.push_back(timeline[i]);
+            timeline = std::move(recent);
+        }
+
         return json{
             {"active", durationLabel(active)}, {"idle", durationLabel(idle)},
             {"appCount", appTimes.size()}, {"averageSession", durationLabel(average)},
             {"work", durationLabel(active)}, {"locked", durationLabel(locked)},
             {"sleep", durationLabel(sleep)}, {"topApps", std::move(topApps)},
+            {"apps", std::move(apps)}, {"hourly", std::move(hourly)},
+            {"daily", std::move(daily)}, {"timeline", std::move(timeline)},
+            {"timelineCount", segments.size()},
             {"details", {{"active", "Сумма сохранённых активных сегментов"},
                          {"idle", "Сумма сохранённых периодов бездействия"},
                          {"apps", "Уникальные имена процессов"}}}
