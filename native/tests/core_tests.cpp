@@ -127,6 +127,29 @@ int main() {
         assert(out[1].start == at(5) && out[1].end == at(8));
     });
 
+    test("starting a new run resets lock, sleep and pause state", [] {
+        std::vector<Segment> out;
+        SessionTracker tracker(5min, [&](const Segment& s) { out.push_back(s); });
+        tracker.start(at(0), app("first"));
+        tracker.locked(at(1));
+        tracker.stop(at(2));
+        tracker.start(at(10), app("second"));
+        tracker.stop(at(12));
+        assert(out.size() == 3);
+        assert(out[1].state == State::Locked);
+        assert(out[2].state == State::Active && out[2].processName == "second");
+        assert(out[2].start == at(10) && out[2].end == at(12));
+    });
+
+    test("process comparison is case insensitive", [] {
+        std::vector<Segment> out;
+        SessionTracker tracker(5min, [&](const Segment& s) { out.push_back(s); });
+        tracker.start(at(0), app("Chrome.exe"));
+        tracker.foregroundChanged(app("chrome.exe"), at(5));
+        tracker.stop(at(10));
+        assert(out.size() == 1);
+    });
+
     test("invalid threshold is rejected", [] {
         bool thrown = false;
         try {
