@@ -159,3 +159,4 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     if (SUCCEEDED(comResult)) CoUninitialize();
     return static_cast<int>(message.wParam);
 }
+#endif // _WIN32
