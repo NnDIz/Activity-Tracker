@@ -31,6 +31,7 @@ bool g_started = false;
 bool g_stopping = false;
 bool g_sessionNotificationsRegistered = false;
 bool g_samplingFaulted = false;
+activity::TimePoint g_lastDurableFlush{};
 
 std::filesystem::path localDataDirectory() {
     wchar_t* raw = nullptr;
@@ -55,6 +56,11 @@ void sampleActivity() {
         g_tracker->foregroundChanged(sample.foreground, now);
     }
     g_tracker->tick(now, sample.idleDuration);
+    // Bound data loss after an unexpected process termination without writing one row per second.
+    if (g_lastDurableFlush == activity::TimePoint{} || now - g_lastDurableFlush >= std::chrono::seconds(60)) {
+        g_tracker->flush(now);
+        g_lastDurableFlush = now;
+    }
 }
 
 void handleSamplingFailure(HWND hwnd, const wchar_t* message) {
