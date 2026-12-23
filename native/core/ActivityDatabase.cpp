@@ -106,7 +106,7 @@ struct ActivityDatabase::Impl {
                 if (versionRc != SQLITE_ROW) fail(db, "read schema version", versionRc);
                 schemaVersion = sqlite3_column_int(versionQuery.get(), 0);
             }
-            if (schemaVersion > 1) {
+            if (schemaVersion > 2) {
                 throw std::runtime_error("Activity database was created by a newer application version");
             }
 
@@ -125,7 +125,12 @@ struct ActivityDatabase::Impl {
                     "CREATE INDEX IF NOT EXISTS idx_activity_segments_end ON activity_segments(end_ms);"
                     "CREATE INDEX IF NOT EXISTS idx_activity_segments_process ON activity_segments(process_name,start_ms);"
                 );
-                if (schemaVersion == 0) execute(db, "PRAGMA user_version=1;");
+                execute(db,
+                    "CREATE TABLE IF NOT EXISTS app_settings ("
+                    "key TEXT PRIMARY KEY NOT NULL,"
+                    "value TEXT NOT NULL"
+                    ");");
+                if (schemaVersion < 2) execute(db, "PRAGMA user_version=2;");
                 execute(db, "COMMIT;");
             } catch (...) {
                 try { execute(db, "ROLLBACK;"); } catch (...) {}
@@ -219,6 +224,52 @@ std::size_t ActivityDatabase::deleteBefore(TimePoint cutoff) {
     const int rc = sqlite3_step(statement.get());
     if (rc != SQLITE_DONE) fail(impl_->db, "delete old activity segments", rc);
     return static_cast<std::size_t>(sqlite3_changes(impl_->db));
+}
+
+
+std::size_t ActivityDatabase::clearAll() {
+    execute(impl_->db, "BEGIN IMMEDIATE;");
+    try {
+        execute(impl_->db, "DELETE FROM activity_segments;");
+        const auto count = static_cast<std::size_t>(sqlite3_changes(impl_->db));
+        execute(impl_->db, "COMMIT;");
+        return count;
+    } catch (...) {
+        try { execute(impl_->db, "ROLLBACK;"); } catch (...) {}
+        throw;
+    }
+}
+
+std::size_t ActivityDatabase::segmentCount() const {
+    Statement statement(impl_->db, "SELECT COUNT(*) FROM activity_segments;");
+    const int rc = sqlite3_step(statement.get());
+    if (rc != SQLITE_ROW) fail(impl_->db, "count activity segments", rc);
+    return static_cast<std::size_t>(sqlite3_column_int64(statement.get(), 0));
+}
+
+std::optional<std::string> ActivityDatabase::getSetting(const std::string& key) const {
+    Statement statement(impl_->db, "SELECT value FROM app_settings WHERE key=?;");
+    const int bindRc = sqlite3_bind_text(statement.get(), 1, key.c_str(), static_cast<int>(key.size()), SQLITE_TRANSIENT);
+    if (bindRc != SQLITE_OK) fail(impl_->db, "bind setting key", bindRc);
+    const int rc = sqlite3_step(statement.get());
+    if (rc == SQLITE_DONE) return std::nullopt;
+    if (rc != SQLITE_ROW) fail(impl_->db, "read setting", rc);
+    const auto* value = sqlite3_column_text(statement.get(), 0);
+    return value ? std::optional<std::string>(reinterpret_cast<const char*>(value)) : std::nullopt;
+}
+
+void ActivityDatabase::setSetting(const std::string& key, const std::string& value) {
+    if (key.empty() || key.size() > 128 || value.size() > 4096)
+        throw std::invalid_argument("invalid setting key or value size");
+    Statement statement(impl_->db,
+        "INSERT INTO app_settings(key,value) VALUES(?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+    int rc = sqlite3_bind_text(statement.get(), 1, key.c_str(), static_cast<int>(key.size()), SQLITE_TRANSIENT);
+    if (rc != SQLITE_OK) fail(impl_->db, "bind setting key", rc);
+    rc = sqlite3_bind_text(statement.get(), 2, value.c_str(), static_cast<int>(value.size()), SQLITE_TRANSIENT);
+    if (rc != SQLITE_OK) fail(impl_->db, "bind setting value", rc);
+    rc = sqlite3_step(statement.get());
+    if (rc != SQLITE_DONE) fail(impl_->db, "write setting", rc);
 }
 
 std::string ActivityDatabase::integrityCheck() const {
