@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include "../core/ActivityCore.hpp"
 
 class ActivityWebViewHost {
@@ -11,6 +12,7 @@ public:
     void initialize(HWND parent, const std::filesystem::path& dataDirectory, activity::SessionTracker* tracker);
     void resize(int width, int height);
     void shutdown();
+    void reportTrackingFailure(const std::wstring& message);
 
 private:
     ActivityWebViewHost();
