@@ -27,9 +27,9 @@ Windows desktop application for private, local-first analysis of computer activi
 
 ## Not implemented yet
 
-- Full parity with all legacy .NET behavior (including persistent exclusions, editable category rules and saved settings).
+- Full parity with all legacy .NET behavior (including persistent exclusions, editable category rules and most saved settings).
 - Installer, uninstaller, auto-start configuration, tray integration and update/rollback mechanism.
-- Complete retention controls, selective history deletion and backup/restore.
+- Configurable local history retention (30/90/180/365 days or unlimited) and clear-all history control; selective deletion and backup/restore remain unimplemented.
 - PDF/XLSX exports; previous-period comparisons are now available in the dashboard for active and categorized work/study/programming time.
 - Automated UI/integration tests and real-device validation at 100%, 125%, 150% and 200% DPI.
 - Final privacy settings screen and user-facing control over title collection.
