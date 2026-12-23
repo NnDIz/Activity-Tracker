@@ -234,7 +234,8 @@ struct ActivityWebViewHost::Impl {
                     std::tm parts{};
                     localtime_s(&parts, &cursorTime);
                     const int bucketHour = parts.tm_hour;
-                    parts.tm_min = 0; parts.tm_sec = 0; parts.tm_isdst = -1;
+                    // Preserve the current DST flag so repeated local hours on the autumn transition are bucketed correctly.
+                    parts.tm_min = 0; parts.tm_sec = 0;
                     parts.tm_hour += 1;
                     auto next = Clock::from_time_t(std::mktime(&parts));
                     if (next <= cursor) next = cursor + std::chrono::hours(1);
