@@ -286,7 +286,7 @@ int main() {
             activity::ActivityDatabase live(livePath);
             live.append(Segment{at(0), at(15), State::Active, std::string("code"), std::string("Project")});
             live.setSetting("retentionDays", "90");
-            live.setSetting("excludedProcesses", "[\\"game.exe\\"]");
+            live.setSetting("excludedProcesses", "[\"game.exe\"]");
             live.backupTo(backupPath);
             CHECK(std::filesystem::exists(backupPath));
 
@@ -298,7 +298,7 @@ int main() {
             CHECK(live.segmentCount() == 1);
             CHECK(live.load(at(0), at(20)).front().processName == "code");
             CHECK(live.getSetting("retentionDays") == std::optional<std::string>("90"));
-            CHECK(live.getSetting("excludedProcesses") == std::optional<std::string>("[\\"game.exe\\"]"));
+            CHECK(live.getSetting("excludedProcesses") == std::optional<std::string>("[\"game.exe\"]"));
 
             bool sameFileRejected = false;
             try { live.restoreFrom(livePath); }
