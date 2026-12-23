@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(activity_core
     core/ActivityCore.cpp
+    core/Categorizer.cpp
+    core/CsvExporter.cpp
 )
 target_include_directories(activity_core PUBLIC core)
 
