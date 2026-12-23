@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <stdexcept>
 #include <chrono>
+#include <cwchar>
 #include <objbase.h>
 #include "WebViewHost.hpp"
 #include "../core/ActivityCore.hpp"
@@ -37,6 +38,7 @@ bool g_stopping = false;
 bool g_sessionNotificationsRegistered = false;
 bool g_samplingFaulted = false;
 bool g_trayAdded = false;
+UINT g_taskbarCreatedMessage = 0;
 NOTIFYICONDATAW g_tray{};
 activity::TimePoint g_lastDurableFlush{};
 
@@ -123,6 +125,11 @@ void handleSamplingFailure(HWND hwnd, const wchar_t* message) {
 }
 
 LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (g_taskbarCreatedMessage != 0 && message == g_taskbarCreatedMessage) {
+        g_trayAdded = false;
+        addTrayIcon(hwnd); // Explorer may restart; restore the notification-area icon.
+        return 0;
+    }
     switch (message) {
     case WM_CREATE:
         try {
@@ -242,6 +249,7 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    g_taskbarCreatedMessage = RegisterWindowMessageW(L"TaskbarCreated");
     const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(comResult)) return 1;
 
