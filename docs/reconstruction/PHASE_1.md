@@ -74,10 +74,10 @@ Turn Activity Tracker into a complete Windows desktop application with a native 
 - [x] Period summaries, hourly/daily aggregation, application ranking and recent timeline.
 - [x] Native CSV export for timeline and application report.
 - [x] HTML/CSS/JS data views, empty/error states and responsive layout.
-- [ ] Complete parity with legacy .NET behavior, including persistent exclusions and category rules.
+- [ ] Complete parity with legacy .NET behavior, including persistent exclusions, editable category rules and saved settings.
 - [ ] Implement goals, retention controls, deletion/backup, tray, installer, updater and rollback.
 - [ ] Add automated UI/integration tests and validate on real Windows hardware at 100–200% DPI.
-- [ ] Confirm latest Windows and Linux native CI after the most recent structural-audit changes.
+- [ ] Confirm latest Windows and Linux native CI after the latest analytics/UI integration changes.
 
 The checked items indicate code has been added to this branch; they do not imply release acceptance or successful testing on every commit. See the latest GitHub Actions runs for current validation status.
 
@@ -135,3 +135,12 @@ A full pass over the current branch found and corrected additional edge cases:
 - Git ignore rules cover SQLite WAL/SHM sidecars and downloaded native dependency directories.
 - Dashboard labels were corrected where the actual data is a daily total rather than a 7×24 heatmap; timeline count now distinguishes displayed rows from total rows.
 
+
+
+## Analytics integration update (2026-12-23)
+
+- Added the portable analytics calculator to the Windows host response.
+- The report screen now renders category totals, a local weekday × hour activity heatmap, peak-hour data and active/productive percentage changes against the immediately preceding equal-duration interval.
+- CSV report export now includes summary metrics, session statistics, category totals and application shares.
+- The analytics module is covered by native tests for range clipping, exclusions, session grouping, category rules, manual category overrides, heatmap totals and percentage changes.
+- These are in-memory/default-rule analytics only. User exclusions and category rules are not yet persisted or editable in the UI; goals, retention/deletion, installer, updater and real-device validation remain release blockers.
