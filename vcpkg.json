@@ -1,6 +1,7 @@
 {
   "name": "activity-tracker-native",
   "version-string": "0.1.0",
+  "builtin-baseline": "b96df68c0580f97e0f8fd9ed66b77b4d9b6324ed",
   "dependencies": [
     "sqlite3"
   ]
