@@ -120,9 +120,11 @@ struct ActivityWebViewHost::Impl {
             throw std::invalid_argument("Недопустимый период статистики");
         }
 
+        if (tracker) tracker->flush(now); // Persist the currently open interval before querying.
+        if (tracker) tracker->flush(now);
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
-        std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0};
+        std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0}, productive{0};
         std::map<std::string, std::chrono::milliseconds> appTimes;
         std::size_t activeSessions = 0;
         bool inActive = false;
@@ -246,7 +248,7 @@ struct ActivityWebViewHost::Impl {
         return json{
             {"active", durationLabel(active)}, {"idle", durationLabel(idle)},
             {"appCount", appTimes.size()}, {"averageSession", durationLabel(average)},
-            {"work", durationLabel(active)}, {"locked", durationLabel(locked)},
+            {"work", durationLabel(productive)}, {"locked", durationLabel(locked)},
             {"sleep", durationLabel(sleep)}, {"topApps", std::move(topApps)},
             {"apps", std::move(apps)}, {"hourly", std::move(hourly)},
             {"daily", std::move(daily)}, {"timeline", std::move(timeline)},
