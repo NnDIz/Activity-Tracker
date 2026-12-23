@@ -276,7 +276,7 @@ int main() {
         std::filesystem::remove(path, ec);
         sqlite3* raw = nullptr;
         CHECK(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
-        CHECK(sqlite3_exec(raw, "PRAGMA user_version=2;", nullptr, nullptr, nullptr) == SQLITE_OK);
+        CHECK(sqlite3_exec(raw, "PRAGMA user_version=3;", nullptr, nullptr, nullptr) == SQLITE_OK);
         CHECK(sqlite3_close(raw) == SQLITE_OK);
 
         bool rejected = false;
@@ -291,7 +291,7 @@ int main() {
         sqlite3_stmt* statement = nullptr;
         CHECK(sqlite3_prepare_v2(raw, "PRAGMA user_version;", -1, &statement, nullptr) == SQLITE_OK);
         CHECK(sqlite3_step(statement) == SQLITE_ROW);
-        CHECK(sqlite3_column_int(statement, 0) == 2);
+        CHECK(sqlite3_column_int(statement, 0) == 3);
         sqlite3_finalize(statement);
         CHECK(sqlite3_close(raw) == SQLITE_OK);
         std::filesystem::remove(path, ec);
