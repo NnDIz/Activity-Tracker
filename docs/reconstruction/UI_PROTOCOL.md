@@ -44,7 +44,8 @@ Error:
   - `hourly[]` contains local-hour buckets for today; `daily[]` contains local-calendar-day buckets for the selected period.
   - `timeline[]` contains the latest 500 clipped segments; `timelineCount` is the full segment count for the selected period.
 - UI → host: `tracking.pause`, `tracking.resume`
-- Host → UI: `tracking.state`
+- Host → UI: `tracking.state` with `tracking`; `faulted: true` means sampling stopped after a storage failure and requires an application restart.
+- Host → UI: `host.error` for invalid/oversized messages and native sampling failures.
 - UI → host: `export.timeline`, `export.report` with optional period `today | week | month`; both open a native CSV save dialog and write UTF-8-with-BOM semicolon-separated files.
 - UI → host: `categories.open`, `goals.create`
 
@@ -52,13 +53,14 @@ Error:
 
 ## Security requirements
 
-1. Validate the protocol version, message size, request ID, command name and payload schema.
-2. Expose a narrow allowlist of commands. Never expose arbitrary filesystem, process-launch, shell, PowerShell or registry execution to JavaScript.
-3. Keep database access, process observation, exports and file paths inside the native process.
-4. Do not send secrets, clipboard contents, typed input, screenshots or full command lines to the UI.
-5. Treat window titles as potentially sensitive user data; support collection exclusions and retention controls.
-6. Return structured errors without stack traces, local paths or secret values.
-7. Apply a request timeout and reject stale/unknown responses in the UI.
+1. Validate the protocol version, UTF-8 message size (before JSON parsing), request ID character set, command name and payload schema.
+2. Accept WebView messages only from the local virtual HTTPS origin `https://appassets.local/`.
+3. Expose a narrow allowlist of commands. Never expose arbitrary filesystem, process-launch, shell, PowerShell or registry execution to JavaScript.
+4. Keep database access, process observation, exports and file paths inside the native process.
+5. Do not send secrets, clipboard contents, typed input, screenshots or full command lines to the UI.
+6. Treat window titles as potentially sensitive user data; support collection exclusions and retention controls.
+7. Return structured errors without stack traces, local paths or secret values.
+8. Apply a request timeout and reject stale/unknown responses in the UI.
 
 ## Rendering and DPI
 
