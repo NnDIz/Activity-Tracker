@@ -2,3 +2,25 @@ bin/
 obj/
 .vs/
 *.user
+
+# Native and UI build output
+build/
+out/
+cmake-build-*/
+node_modules/
+dist/
+
+# Local activity data, exports and logs (never commit personal usage history)
+data/
+exports/
+logs/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# IDE state
+.idea/
