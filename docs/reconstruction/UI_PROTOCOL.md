@@ -44,7 +44,7 @@ Error:
   - `hourly[]` contains local-hour buckets for today; `daily[]` contains local-calendar-day buckets for the selected period. `heatmap` is indexed by local weekday (Sunday first) and local hour. `categoryBreakdown[]` contains category totals. `peakHour` is the busiest local hour or `null`.
   - `comparison.activePercent` and `comparison.productivePercent` are percentage changes against the immediately preceding interval of equal elapsed duration; values are `null` if the previous interval has no baseline. Previous totals are included as formatted strings.
   - `timeline[]` contains the latest 500 clipped segments; `timelineCount` is the full segment count for the selected period.
-- UI → host: `tracking.pause`, `tracking.resume`
+- UI → host: `tracking.pause`, `tracking.resume`; the native tray can also toggle collection and emits `tracking.state` to the UI.
 - Host → UI: `tracking.state` with `tracking`; `faulted: true` means sampling stopped after a storage failure and requires an application restart.
 - Host → UI: `host.error` for invalid/oversized messages and native sampling failures.
 - UI → host: `export.timeline`, `export.report` with optional period `today | week | month`; both open a native CSV save dialog and write UTF-8-with-BOM semicolon-separated files.
