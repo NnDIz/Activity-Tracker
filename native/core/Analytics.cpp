@@ -28,7 +28,6 @@ void forEachLocalHour(TimePoint start, TimePoint end, Callback callback) {
     auto cursor = start;
     while (cursor < end) {
         auto parts = localParts(cursor);
-        const int hour = parts.tm_hour;
         parts.tm_min = 0;
         parts.tm_sec = 0;
         // Keep tm_isdst from localtime: this preserves the repeated hour at the autumn DST transition.
@@ -39,7 +38,6 @@ void forEachLocalHour(TimePoint start, TimePoint end, Callback callback) {
         if (pieceEnd <= cursor) break;
         callback(cursor, pieceEnd, localParts(cursor));
         cursor = pieceEnd;
-        (void)hour;
     }
 }
 
@@ -63,7 +61,7 @@ PeriodAnalytics AnalyticsCalculator::compute(
         const auto end = std::min(segment.end, to);
         if (end <= start) continue;
         if (segment.state == State::Active && segment.processName &&
-            excluded.contains(normalizeExcluded(*segment.processName))) continue;
+            excluded.find(normalizeExcluded(*segment.processName)) != excluded.end()) continue;
         auto clipped = segment;
         clipped.start = start;
         clipped.end = end;
@@ -79,7 +77,7 @@ PeriodAnalytics AnalyticsCalculator::compute(
     std::chrono::milliseconds sessionDuration{};
     std::chrono::milliseconds sessionTotal{};
 
-    const auto flushSession = [&]() mutable {
+    const auto flushSession = [&]() {
         if (sessionProcess) {
             ++result.sessionCount;
             sessionTotal += sessionDuration;
@@ -109,12 +107,8 @@ PeriodAnalytics AnalyticsCalculator::compute(
         }
 
         forEachLocalHour(segment.start, segment.end,
-            [&](TimePoint, TimePoint pieceEnd, const std::tm& parts) {
-                const auto pieceStart = std::max(segment.start,
-                    Clock::from_time_t(std::mktime(const_cast<std::tm*>(&parts))));
-                (void)pieceStart;
-                const auto pieceDuration = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    pieceEnd - std::max(segment.start, segment.start));
+            [&](TimePoint pieceStart, TimePoint pieceEnd, const std::tm& parts) {
+                const auto pieceDuration = std::chrono::duration_cast<std::chrono::milliseconds>(pieceEnd - pieceStart);
                 result.byHour[static_cast<std::size_t>(parts.tm_hour)] += pieceDuration;
                 result.heatmap[static_cast<std::size_t>(parts.tm_wday)][static_cast<std::size_t>(parts.tm_hour)] += pieceDuration;
             });
