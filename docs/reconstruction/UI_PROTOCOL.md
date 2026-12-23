@@ -39,7 +39,7 @@ Error:
 - UI → host: `ui.ready`
 - Host → UI: `host.ready` with `tracking` and `version`
 - UI → host: `stats.get` with period `today | week | month`
-  - Host response payload: `active`, `idle`, `appCount`, `averageSession`, `work` (productive time), `locked`, `sleep`, `topApps[]`, `apps[]`, `hourly[]`, `daily[]`, `timeline[]`, `timelineCount`.
+  - Host response payload: `active`, `idle`, `appCount`, `averageSession`, `work` (time assigned to the built-in Work, Study and Programming categories), `locked`, `sleep`, `topApps[]`, `apps[]`, `hourly[]`, `daily[]`, `timeline[]`, `timelineCount`.
   - `apps[]` contains process name, built-in category, active duration and share of active time.
   - `hourly[]` contains local-hour buckets for today; `daily[]` contains local-calendar-day buckets for the selected period.
   - `timeline[]` contains the latest 500 clipped segments; `timelineCount` is the full segment count for the selected period.
