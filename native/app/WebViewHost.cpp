@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cstdint>
 #include <ctime>
 #include <cwchar>
 #include <map>
@@ -77,6 +78,7 @@ struct ActivityWebViewHost::Impl {
     EventRegistrationToken permissionToken{};
     EventRegistrationToken messageToken{};
     bool trackingFaulted{false};
+    bool shuttingDown{false};
     static constexpr std::size_t maxMessageBytes = 16 * 1024;
 
     bool isTracking() const noexcept { return tracker && !tracker->isPaused() && !trackingFaulted; }
@@ -424,6 +426,10 @@ struct ActivityWebViewHost::Impl {
         const HRESULT createResult = environment->CreateCoreWebView2Controller(parent,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                 [this](HRESULT result, ICoreWebView2Controller* created) -> HRESULT {
+                    if (shuttingDown || !parent || !IsWindow(parent)) {
+                        if (created) created->Close();
+                        return S_OK;
+                    }
                     auto abort = [this](HRESULT error, const wchar_t* message) {
                         showHostError(message);
                         if (controller) controller->Close();
@@ -537,6 +543,8 @@ ActivityWebViewHost& ActivityWebViewHost::instance() {
     return host;
 }
 void ActivityWebViewHost::initialize(HWND parent, const std::filesystem::path& dataDirectory, activity::SessionTracker* tracker) {
+    impl_->shuttingDown = false;
+    impl_->trackingFaulted = false;
     impl_->parent = parent;
     impl_->dataDirectory = dataDirectory;
     impl_->tracker = tracker;
@@ -544,6 +552,7 @@ void ActivityWebViewHost::initialize(HWND parent, const std::filesystem::path& d
     const HRESULT result = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [this](HRESULT callbackResult, ICoreWebView2Environment* environment) -> HRESULT {
+                if (impl_->shuttingDown || !IsWindow(impl_->parent)) return S_OK;
                 if (FAILED(callbackResult) || !environment) {
                     impl_->showHostError(L"Не удалось запустить WebView2 Runtime. Установите Microsoft Edge WebView2 Runtime.");
                     return FAILED(callbackResult) ? callbackResult : E_FAIL;
@@ -572,6 +581,7 @@ void ActivityWebViewHost::reportTrackingFailure(const std::wstring& message) {
     }
 }
 void ActivityWebViewHost::shutdown() {
+    impl_->shuttingDown = true;
     if (impl_->webview) {
         impl_->webview->remove_NavigationStarting(impl_->navigationToken);
         impl_->webview->remove_NewWindowRequested(impl_->newWindowToken);
