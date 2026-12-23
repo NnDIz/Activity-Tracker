@@ -413,58 +413,87 @@ struct ActivityWebViewHost::Impl {
             if (!id.empty()) fail(id, error.what());
         }
     }
+    void showHostError(const wchar_t* message) const {
+        if (parent && IsWindow(parent))
+            MessageBoxW(parent, message, L"Activity Tracker", MB_ICONERROR | MB_OK);
+    }
+
     void createController() {
-        environment->CreateCoreWebView2Controller(parent,
+        const HRESULT createResult = environment->CreateCoreWebView2Controller(parent,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                 [this](HRESULT result, ICoreWebView2Controller* created) -> HRESULT {
-                    if (FAILED(result) || !created) return result;
+                    auto abort = [this](HRESULT error, const wchar_t* message) {
+                        showHostError(message);
+                        if (controller) controller->Close();
+                        webview.Reset();
+                        controller.Reset();
+                        return error;
+                    };
+                    if (FAILED(result) || !created)
+                        return abort(FAILED(result) ? result : E_FAIL,
+                                     L"Не удалось создать окно WebView2.");
+
                     controller = created;
                     HRESULT hr = controller->get_CoreWebView2(&webview);
-                    if (FAILED(hr) || !webview) return FAILED(hr) ? hr : E_FAIL;
+                    if (FAILED(hr) || !webview)
+                        return abort(FAILED(hr) ? hr : E_FAIL, L"Не удалось получить интерфейс WebView2.");
 
                     RECT bounds{};
                     GetClientRect(parent, &bounds);
-                    controller->put_Bounds(bounds);
+                    hr = controller->put_Bounds(bounds);
+                    if (FAILED(hr)) return abort(hr, L"Не удалось настроить размер WebView2.");
 
                     ComPtr<ICoreWebView2Settings> settings;
-                    if (SUCCEEDED(webview->get_Settings(&settings)) && settings) {
-                        settings->put_AreDevToolsEnabled(FALSE);
-                        settings->put_AreDefaultContextMenusEnabled(FALSE);
-                        settings->put_IsStatusBarEnabled(FALSE);
-                        settings->put_IsZoomControlEnabled(TRUE);
-                    }
+                    hr = webview->get_Settings(&settings);
+                    if (FAILED(hr) || !settings)
+                        return abort(FAILED(hr) ? hr : E_FAIL, L"Не удалось настроить безопасность WebView2.");
+                    if (FAILED(hr = settings->put_AreDevToolsEnabled(FALSE)) ||
+                        FAILED(hr = settings->put_AreDefaultContextMenusEnabled(FALSE)) ||
+                        FAILED(hr = settings->put_IsStatusBarEnabled(FALSE)) ||
+                        FAILED(hr = settings->put_IsZoomControlEnabled(TRUE)))
+                        return abort(hr, L"Не удалось применить настройки безопасности WebView2.");
+
                     const auto uiDirectory = (std::filesystem::path(moduleDirectory()) / L"ui").wstring();
-                    // Virtual-host mapping is exposed by ICoreWebView2_3, not the base interface.
                     ComPtr<ICoreWebView2_3> webview3;
                     hr = webview.As(&webview3);
-                    if (FAILED(hr) || !webview3) return FAILED(hr) ? hr : E_NOINTERFACE;
+                    if (FAILED(hr) || !webview3)
+                        return abort(FAILED(hr) ? hr : E_NOINTERFACE, L"Установленная версия WebView2 не поддерживает локальный интерфейс.");
                     hr = webview3->SetVirtualHostNameToFolderMapping(
                         L"appassets.local", uiDirectory.c_str(),
                         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);
-                    if (FAILED(hr)) return hr;
+                    if (FAILED(hr)) return abort(hr, L"Не удалось подключить файлы интерфейса.");
 
-                    webview->add_NavigationStarting(
+                    hr = webview->add_NavigationStarting(
                         Callback<ICoreWebView2NavigationStartingEventHandler>(
                             [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
                                 LPWSTR uri = nullptr;
-                                if (SUCCEEDED(args->get_Uri(&uri))) {
-                                    const std::wstring address(uri ? uri : L"");
+                                if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
+                                    const std::wstring address(uri);
                                     CoTaskMemFree(uri);
-                                    if (address.rfind(L"https://appassets.local/", 0) != 0) args->put_Cancel(TRUE);
-                                } else args->put_Cancel(TRUE);
+                                    if (address.rfind(L"https://appassets.local/", 0) != 0) return args->put_Cancel(TRUE);
+                                } else {
+                                    if (uri) CoTaskMemFree(uri);
+                                    return args->put_Cancel(TRUE);
+                                }
                                 return S_OK;
                             }).Get(), &navigationToken);
-                    webview->add_NewWindowRequested(
+                    if (FAILED(hr)) return abort(hr, L"Не удалось установить ограничение навигации.");
+
+                    hr = webview->add_NewWindowRequested(
                         Callback<ICoreWebView2NewWindowRequestedEventHandler>(
                             [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
                                 return args->put_Handled(TRUE);
                             }).Get(), &newWindowToken);
-                    webview->add_PermissionRequested(
+                    if (FAILED(hr)) return abort(hr, L"Не удалось заблокировать внешние окна.");
+
+                    hr = webview->add_PermissionRequested(
                         Callback<ICoreWebView2PermissionRequestedEventHandler>(
                             [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
                                 return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
                             }).Get(), &permissionToken);
-                    webview->add_WebMessageReceived(
+                    if (FAILED(hr)) return abort(hr, L"Не удалось ограничить разрешения WebView2.");
+
+                    hr = webview->add_WebMessageReceived(
                         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                             [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
                                 LPWSTR source = nullptr;
@@ -489,8 +518,13 @@ struct ActivityWebViewHost::Impl {
                                 }
                                 return S_OK;
                             }).Get(), &messageToken);
-                    return webview->Navigate(L"https://appassets.local/index.html");
+                    if (FAILED(hr)) return abort(hr, L"Не удалось подключить обмен сообщениями с интерфейсом.");
+
+                    hr = webview->Navigate(L"https://appassets.local/index.html");
+                    if (FAILED(hr)) return abort(hr, L"Не удалось открыть интерфейс приложения.");
+                    return S_OK;
                 }).Get());
+        if (FAILED(createResult)) showHostError(L"Не удалось запустить контроллер WebView2.");
     }
 };
 
@@ -505,17 +539,18 @@ void ActivityWebViewHost::initialize(HWND parent, const std::filesystem::path& d
     impl_->dataDirectory = dataDirectory;
     impl_->tracker = tracker;
     const auto userData = (dataDirectory / L"WebView2").wstring();
-    CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
+    const HRESULT result = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-            [this](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
-                if (FAILED(result) || !environment) {
-                    MessageBoxW(impl_->parent, L"Не удалось запустить WebView2 Runtime. Установите Microsoft Edge WebView2 Runtime.", L"Activity Tracker", MB_ICONERROR | MB_OK);
-                    return FAILED(result) ? result : E_FAIL;
+            [this](HRESULT callbackResult, ICoreWebView2Environment* environment) -> HRESULT {
+                if (FAILED(callbackResult) || !environment) {
+                    impl_->showHostError(L"Не удалось запустить WebView2 Runtime. Установите Microsoft Edge WebView2 Runtime.");
+                    return FAILED(callbackResult) ? callbackResult : E_FAIL;
                 }
                 impl_->environment = environment;
                 impl_->createController();
                 return S_OK;
             }).Get());
+    if (FAILED(result)) impl_->showHostError(L"Не удалось начать запуск WebView2 Runtime.");
 }
 void ActivityWebViewHost::resize(int width, int height) {
     if (!impl_->controller) return;
