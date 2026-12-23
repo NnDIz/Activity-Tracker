@@ -1,9 +1,6 @@
 name: Native C++ Core CI
 
 on:
-  push:
-    branches:
-      - "reconstruction/**"
   pull_request:
     branches:
       - main
