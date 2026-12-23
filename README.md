@@ -1,18 +1,32 @@
-# Activity-Tracker
+# Activity Tracker
 
-Windows-приложение для аналитики активности компьютера (WPF, .NET 8, SQLite).
+Windows-приложение для локальной аналитики использования компьютера.
 
-## Статус
+## Текущая основа
 
-| Этап | Состояние |
-|---|---|
-| Ядро: сегменты активности, простой, блокировка, сон, пауза | готово, 20 тестов проходят |
-| Категоризация (ручная > правила > встроенные) | готово, покрыто тестами |
-| Статистика: сводка, часы, тепловая карта, сравнение, исключения | готово, покрыто тестами |
-| Экспорт CSV | готово, покрыто тестами |
-| Win32-слой (GetLastInputInfo, события сессии), SQLite, WPF UI, графики, календарь, PDF/XLSX, трей, цели, Velopack, релизный CI | не реализовано |
+- **Существующее ядро:** .NET 8 core с сегментами активности, категоризацией, статистикой, тепловой картой и CSV-экспортом; исходная реализация сохраняется до подтверждения полной parity-проверки C++.
+- **Новая нативная ветка:** C++17 core с конечным автоматом активности, категоризацией и безопасным CSV-экранированием.
+- **Windows sampler:** начальный read-only сбор foreground process/window metadata и idle duration через Win32 API. Системные события lock/sleep, постоянное хранение и orchestration ещё предстоит интегрировать.
+- **Интерфейс:** HTML/CSS/JavaScript оболочка с разделами «Обзор», «Хронология», «Приложения», «Отчёты», «Цели» и «Настройки». Она не показывает выдуманные показатели.
+- **UI bridge:** версия протокола и список сообщений описаны в [UI_PROTOCOL.md](docs/reconstruction/UI_PROTOCOL.md).
 
-## Сборка
+## Сборка и тесты
 
-    dotnet build
-    dotnet run --project tests/ActivityTracker.Core.Tests
+.NET baseline:
+```powershell
+dotnet build --configuration Release
+dotnet run --no-build --configuration Release --project tests/ActivityTracker.Core.Tests
+```
+
+C++ core:
+```powershell
+cmake -S native -B build/native
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure
+```
+
+## Реконструкция
+
+План, архитектура, ограничения приватности и критерии приёмки находятся в [docs/reconstruction/PHASE_1.md](docs/reconstruction/PHASE_1.md).
+
+**Важно:** эта ветка — незавершённая миграция. Она не заменяет production-версию и не должна использоваться как готовый релиз. Не сливать в `main`, пока не реализованы и не проверены сбор данных, SQLite, WebView2 host, IPC allowlist, экспорт, установщик и обновление.
