@@ -3,6 +3,15 @@
 #include <sqlite3.h>
 
 #include <filesystem>
+#include <random>
+#include <system_error>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include <chrono>
 #include <stdexcept>
@@ -334,35 +343,65 @@ void ActivityDatabase::backupTo(const std::filesystem::path& destination) const 
     if (sourcePath == destinationPath)
         throw std::invalid_argument("Нельзя сохранить резервную копию поверх рабочей базы данных");
 
+    std::random_device random;
+    auto temporaryPath = destinationPath;
+    temporaryPath += ".tmp-" + std::to_string(random());
+
     sqlite3* output = nullptr;
-    const auto nativePath = destinationPath.u8string();
-    const int openRc = sqlite3_open_v2(nativePath.c_str(), &output,
+    const auto temporaryNativePath = temporaryPath.u8string();
+    const int openRc = sqlite3_open_v2(temporaryNativePath.c_str(), &output,
         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
     if (openRc != SQLITE_OK) {
         const std::string detail = output ? sqlite3_errmsg(output) : "unable to allocate SQLite handle";
         if (output) sqlite3_close(output);
-        throw std::runtime_error("Не удалось создать файл резервной копии: " + detail);
+        throw std::runtime_error("Не удалось создать временную резервную копию: " + detail);
     }
+
     try {
         const int timeoutRc = sqlite3_busy_timeout(output, 5000);
         if (timeoutRc != SQLITE_OK) fail(output, "set backup busy timeout", timeoutRc);
         runBackup(output, impl_->db);
+
         sqlite3* verify = nullptr;
-        const int verifyRc = sqlite3_open_v2(nativePath.c_str(), &verify, SQLITE_OPEN_READONLY, nullptr);
+        const int verifyRc = sqlite3_open_v2(temporaryNativePath.c_str(), &verify, SQLITE_OPEN_READONLY, nullptr);
         if (verifyRc != SQLITE_OK) {
             const std::string detail = verify ? sqlite3_errmsg(verify) : "unable to allocate SQLite handle";
             if (verify) sqlite3_close(verify);
             throw std::runtime_error("Не удалось проверить резервную копию: " + detail);
         }
-        try { validateBackupSource(verify); }
-        catch (...) { sqlite3_close(verify); throw; }
-        sqlite3_close(verify);
+        try {
+            validateBackupSource(verify);
+        } catch (...) {
+            sqlite3_close(verify);
+            throw;
+        }
+        const int verifyCloseRc = sqlite3_close(verify);
+        if (verifyCloseRc != SQLITE_OK) fail(verify, "close verified backup database", verifyCloseRc);
+
+        const int closeRc = sqlite3_close(output);
+        if (closeRc != SQLITE_OK) fail(output, "close backup database", closeRc);
+        output = nullptr;
+
+#ifdef _WIN32
+        if (!MoveFileExW(temporaryPath.c_str(), destinationPath.c_str(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            throw std::runtime_error("Не удалось атомарно заменить файл резервной копии (Windows error " +
+                std::to_string(GetLastError()) + ")");
+        }
+#else
+        std::error_code renameError;
+        std::filesystem::rename(temporaryPath, destinationPath, renameError);
+        if (renameError)
+            throw std::runtime_error("Не удалось атомарно заменить файл резервной копии: " + renameError.message());
+#endif
     } catch (...) {
-        sqlite3_close(output);
+        if (output) sqlite3_close(output);
+        std::error_code ignored;
+        std::filesystem::remove(temporaryPath, ignored);
+        std::filesystem::remove(temporaryPath.string() + "-wal", ignored);
+        std::filesystem::remove(temporaryPath.string() + "-shm", ignored);
         throw;
     }
-    const int closeRc = sqlite3_close(output);
-    if (closeRc != SQLITE_OK) fail(output, "close backup database", closeRc);
 }
 
 void ActivityDatabase::restoreFrom(const std::filesystem::path& sourcePathValue) {
