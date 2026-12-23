@@ -90,3 +90,26 @@ Implemented in this branch:
 - Git ignore rules exclude local activity databases, logs, exports and build output.
 
 The native core and sampler had successful Windows/Linux CI on earlier commits in this branch. The newest privacy and ignore-rule changes must still pass the latest workflow run. The UI has syntax validation but has not yet been visually exercised inside a real WebView2 host.
+
+
+## Desktop host implementation update (2026-12-23)
+
+Added the first Windows desktop-host implementation slice on the reconstruction branch:
+- Win32 application entry point with Per-Monitor V2 DPI awareness, minimum window bounds, and a one-second sampling loop.
+- WebView2 host using a virtual HTTPS asset origin mapped to the packaged local UI directory.
+- Navigation is restricted to the app asset origin; new windows are blocked; browser permissions are denied; developer tools and context menus are disabled.
+- A version-1 JSON message bridge with a 16 KiB request limit, message-shape checks, explicit command allowlist, and structured unsupported-command errors.
+- The bridge now reads persisted SQLite segments to produce real period totals and top-application usage; it does not fabricate metrics.
+- Pause/resume commands are connected to the native SessionTracker rather than merely changing a UI flag.
+- Windows session lock/unlock and suspend/resume notifications are wired into the tracker.
+- Window-title collection is now actually skipped unless explicitly enabled; process names remain the default tracking metadata.
+- WebView2 SDK is pinned to Microsoft.Web.WebView2 1.0.4402.50 in the Windows CI setup; nlohmann-json is added through the vcpkg manifest.
+
+Important limitations still open:
+- The Windows WebView2 target has not yet passed CI or been launched on a real Windows machine.
+- The UI currently receives summary metrics and top applications. Timeline rows, hourly chart, heatmap, category editing, goals, exports, and settings persistence still need implementation.
+- Session collection is currently timer-based. More complete recovery, startup/shutdown edge cases, and battery/sleep validation are still required.
+- The WebView2 Runtime must be present on the target machine; installer/bootstrapper work is not included in this slice.
+- No installer or updater is produced by this milestone.
+
+Treat this as an integration milestone under active validation, not a release-ready desktop application.
