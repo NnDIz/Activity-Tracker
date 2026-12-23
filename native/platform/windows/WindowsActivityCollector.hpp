@@ -18,9 +18,16 @@ struct SystemSample {
 /// inspect clipboard contents, or collect screenshots.
 class WindowsActivityCollector {
 public:
+    // Window titles can contain private document or message text. Collection is opt-in.
+    explicit WindowsActivityCollector(bool collectWindowTitles = false) noexcept
+        : collectWindowTitles_(collectWindowTitles) {}
+
     [[nodiscard]] SystemSample sample() const;
     [[nodiscard]] static std::chrono::milliseconds idleDuration();
-    [[nodiscard]] static std::optional<WindowInfo> foregroundWindow();
+    [[nodiscard]] static std::optional<WindowInfo> foregroundWindow(bool includeTitle = false);
+
+private:
+    bool collectWindowTitles_{false};
 };
 
 } // namespace activity::windows
