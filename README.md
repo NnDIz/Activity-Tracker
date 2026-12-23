@@ -23,12 +23,14 @@ Windows desktop application for private, local-first analysis of computer activi
 - Expanded CSV reports with session averages, category totals, peak hour, application rankings and usage shares.
 - Native CSV export for timeline and application report.
 - Versioned WebView2 message bridge with a command allowlist, origin checks, request-size limits and structured errors.
+- Persistent application exclusions and manual per-process category overrides, applied to analytics and timeline.
+- Windows notification-area icon with restore, pause/resume collection and explicit exit actions.
 - Responsive HTML/CSS/JS dashboard and explicit empty/error states.
 
 ## Not implemented yet
 
-- Full parity with all legacy .NET behavior (including persistent exclusions, editable category rules and most saved settings).
-- Installer, uninstaller, auto-start configuration, tray integration and update/rollback mechanism.
+- Full parity with all legacy .NET behavior (including title-based editable category rules and remaining saved settings).
+- Installer, uninstaller, auto-start configuration and update/rollback mechanism.
 - Configurable local history retention (30/90/180/365 days or unlimited) and clear-all history control; selective deletion and backup/restore remain unimplemented.
 - PDF/XLSX exports; previous-period comparisons are now available in the dashboard for active and categorized work/study/programming time.
 - Automated UI/integration tests and real-device validation at 100%, 125%, 150% and 200% DPI.
