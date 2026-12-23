@@ -48,9 +48,12 @@ Error:
 - Host → UI: `tracking.state` with `tracking`; `faulted: true` means sampling stopped after a storage failure and requires an application restart.
 - Host → UI: `host.error` for invalid/oversized messages and native sampling failures.
 - UI → host: `export.timeline`, `export.report` with optional period `today | week | month`; both open a native CSV save dialog and write UTF-8-with-BOM semicolon-separated files.
+- UI → host: `settings.get` returns `retentionDays` and `storedSegments`.
+- UI → host: `settings.update` accepts `retentionDays` of `30 | 90 | 180 | 365 | 0` (`0` means unlimited); values are persisted in SQLite and expired segments are pruned immediately.
+- UI → host: `history.clear` deletes all stored activity segments but preserves application settings; the UI must obtain explicit confirmation before sending this destructive command.
 - UI → host: `categories.open`, `goals.create`
 
-`ui.ready`, `stats.get`, `tracking.pause`, `tracking.resume`, `export.timeline` and `export.report` are implemented. `categories.open` and `goals.create` remain unsupported and must return a structured error; the UI keeps these actions disabled until their native handlers exist. The host must never silently simulate success.
+`ui.ready`, `stats.get`, `tracking.pause`, `tracking.resume`, `export.timeline`, `export.report`, `settings.get`, `settings.update` and `history.clear` are implemented. `categories.open` and `goals.create` remain unsupported and must return a structured error; the UI keeps these actions disabled until their native handlers exist. The host must never silently simulate success.
 
 ## Security requirements
 
