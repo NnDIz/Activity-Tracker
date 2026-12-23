@@ -6,10 +6,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <shellscalingapi.h>
 #include <wtsapi32.h>
 #include <memory>
-#include <string>
 #include <filesystem>
 #include <cstdlib>
 #include <stdexcept>
@@ -30,10 +28,8 @@ constexpr UINT kSamplerIntervalMs = 1000;
 std::unique_ptr<activity::ActivityDatabase> g_database;
 std::unique_ptr<activity::SessionTracker> g_tracker;
 activity::windows::WindowsActivityCollector g_collector{false};
-activity::windows::SystemSample g_lastSample;
 bool g_started = false;
 bool g_stopping = false;
-HWND g_window = nullptr;
 
 std::filesystem::path localDataDirectory() {
     wchar_t* raw = nullptr;
@@ -58,13 +54,11 @@ void sampleActivity() {
         g_tracker->foregroundChanged(sample.foreground, now);
     }
     g_tracker->tick(now, sample.idleDuration);
-    g_lastSample = sample;
 }
 
 LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
     case WM_CREATE:
-        g_window = hwnd;
         try {
             std::filesystem::create_directories(localDataDirectory());
             g_database = std::make_unique<activity::ActivityDatabase>(localDataDirectory() / L"activity.sqlite3");
@@ -127,7 +121,7 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    if (FAILED(comResult) && comResult != RPC_E_CHANGED_MODE) return 1;
+    if (FAILED(comResult)) return 1;
 
     WNDCLASSEXW wc{sizeof(WNDCLASSEXW)};
     wc.lpfnWndProc = windowProcedure;
@@ -156,7 +150,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
-    if (SUCCEEDED(comResult)) CoUninitialize();
+    CoUninitialize();
     return static_cast<int>(message.wParam);
 }
 #endif // _WIN32
