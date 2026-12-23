@@ -31,6 +31,7 @@ activity::windows::WindowsActivityCollector g_collector{false};
 bool g_started = false;
 bool g_stopping = false;
 bool g_sessionNotificationsRegistered = false;
+bool g_samplingFaulted = false;
 
 std::filesystem::path localDataDirectory() {
     wchar_t* raw = nullptr;
@@ -45,7 +46,7 @@ std::filesystem::path localDataDirectory() {
 }
 
 void sampleActivity() {
-    if (!g_tracker || g_stopping) return;
+    if (!g_tracker || g_stopping || g_samplingFaulted) return;
     const auto now = activity::Clock::now();
     const auto sample = g_collector.sample();
     if (!g_started) {
@@ -55,6 +56,13 @@ void sampleActivity() {
         g_tracker->foregroundChanged(sample.foreground, now);
     }
     g_tracker->tick(now, sample.idleDuration);
+}
+
+void handleSamplingFailure(HWND hwnd, const wchar_t* message) {
+    if (g_samplingFaulted) return;
+    g_samplingFaulted = true;
+    KillTimer(hwnd, kSamplerTimer);
+    ActivityWebViewHost::instance().reportTrackingFailure(message);
 }
 
 LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -76,27 +84,40 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             sampleActivity();
             ActivityWebViewHost::instance().initialize(hwnd, localDataDirectory(), g_tracker.get());
         } catch (const std::exception&) {
-            MessageBoxW(hwnd, L"Не удалось инициализировать локальное хранилище Activity Tracker.", L"Activity Tracker", MB_ICONERROR | MB_OK);
+            MessageBoxW(hwnd, L"Не удалось инициализировать Activity Tracker. Проверьте доступ к локальному хранилищу и повторите запуск.", L"Activity Tracker", MB_ICONERROR | MB_OK);
             return -1;
         }
         return 0;
     case WM_TIMER:
-        if (wParam == kSamplerTimer) sampleActivity();
+        if (wParam == kSamplerTimer) {
+            try { sampleActivity(); }
+            catch (const std::exception&) {
+                handleSamplingFailure(hwnd, L"Сбор активности остановлен: не удалось сохранить данные в локальную базу. Перезапустите приложение после проверки свободного места и доступа к диску.");
+            }
+        }
         return 0;
     case WM_WTSSESSION_CHANGE:
-        if (g_tracker) {
-            const auto now = activity::Clock::now();
-            if (wParam == WTS_SESSION_LOCK) g_tracker->locked(now);
-            else if (wParam == WTS_SESSION_UNLOCK) g_tracker->unlocked(now);
+        if (g_tracker && !g_samplingFaulted) {
+            try {
+                const auto now = activity::Clock::now();
+                if (wParam == WTS_SESSION_LOCK) g_tracker->locked(now);
+                else if (wParam == WTS_SESSION_UNLOCK) g_tracker->unlocked(now);
+            } catch (const std::exception&) {
+                handleSamplingFailure(hwnd, L"Сбор активности остановлен: не удалось сохранить переход состояния сеанса.");
+            }
         }
         return 0;
     case WM_POWERBROADCAST:
-        if (g_tracker) {
-            const auto now = activity::Clock::now();
-            if (wParam == PBT_APMSUSPEND) g_tracker->suspending(now);
-            else if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND) {
-                g_tracker->resumed(now);
-                sampleActivity();
+        if (g_tracker && !g_samplingFaulted) {
+            try {
+                const auto now = activity::Clock::now();
+                if (wParam == PBT_APMSUSPEND) g_tracker->suspending(now);
+                else if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND) {
+                    g_tracker->resumed(now);
+                    sampleActivity();
+                }
+            } catch (const std::exception&) {
+                handleSamplingFailure(hwnd, L"Сбор активности остановлен: ошибка при обработке перехода питания Windows.");
             }
         }
         return TRUE;
@@ -113,7 +134,12 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
         g_stopping = true;
         KillTimer(hwnd, kSamplerTimer);
         if (g_sessionNotificationsRegistered) WTSUnRegisterSessionNotification(hwnd);
-        if (g_tracker) g_tracker->flush(activity::Clock::now());
+        if (g_tracker) {
+            try { g_tracker->flush(activity::Clock::now()); }
+            catch (const std::exception&) {
+                MessageBoxW(hwnd, L"Не удалось сохранить последний интервал активности перед закрытием.", L"Activity Tracker", MB_ICONWARNING | MB_OK);
+            }
+        }
         ActivityWebViewHost::instance().shutdown();
         g_tracker.reset();
         g_database.reset();
