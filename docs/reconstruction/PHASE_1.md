@@ -111,7 +111,7 @@ Added the first Windows desktop-host implementation slice on the reconstruction 
 Remaining limitations after the later analytics integration:
 - The latest native CI run must pass after the structural-audit fixes; earlier green runs do not validate later commits.
 - The UI is syntax-checked but still needs visual and interaction testing inside the actual WebView2 host.
-- Session collection is timer-based (one-second sampling); missed very short foreground switches are possible.
+- Session collection is timer-based (one-second sampling); missed very short foreground switches are possible. The current open segment is checkpointed to SQLite every 60 seconds and on statistics reads/shutdown, bounding normal crash-related loss to roughly one minute.
 - Persistent user-defined category rules, exclusions, goals, retention/deletion, tray integration, installer and updater are not implemented.
 - The WebView2 Runtime must be present on the target machine; no bootstrapper is included.
 
@@ -128,6 +128,7 @@ A full pass over the current branch found and corrected additional edge cases:
 - Application totals and CSV reports merge process-name variants case-insensitively.
 - WebView2 messages are checked against the local app origin and size limit before JSON parsing; request IDs are restricted to a small safe character set.
 - WebView2 controller setup now checks security configuration and event-registration failures instead of leaving a blank or partially protected window.
+- Sampling/database exceptions are contained at the Win32 message boundary; the timer is stopped, the UI is marked faulted and resume is disabled until restart.
 - Native test assertions use a project-local check macro so Release builds do not compile the checks away.
 - The SQLite compatibility test verifies that a newer schema version is rejected without being downgraded.
 - CI now explicitly configures x64 on Windows and pins the x64 vcpkg triplets.
