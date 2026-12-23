@@ -47,7 +47,6 @@ if(WIN32)
         nlohmann_json::nlohmann_json
         "${WEBVIEW2_SDK_DIR}/x64/WebView2LoaderStatic.lib"
         user32
-        shcore
         wtsapi32
         ole32
         shell32
