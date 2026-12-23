@@ -1,0 +1,56 @@
+name: Native C++ Core CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-core-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check UI JavaScript syntax
+        run: node --check ui/app.js
+      - name: Set up vcpkg and native dependencies
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
+          vcpkgJsonGlob: 'vcpkg.json'
+      - name: Install native dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: vcpkg install --triplet x64-windows
+      - name: Install native dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: vcpkg install --triplet x64-linux
+      - name: Download WebView2 SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $packageDir = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.Web.WebView2"
+          New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
+          $package = Join-Path $env:RUNNER_TEMP "microsoft.web.webview2.1.0.4402.50.nupkg"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg" -OutFile $package
+          Expand-Archive -LiteralPath $package -DestinationPath $packageDir -Force
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S native -B build/native -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_MANIFEST_DIR="${{ github.workspace }}" -DVCPKG_INSTALLED_DIR="${{ github.workspace }}/vcpkg_installed" -DWEBVIEW2_SDK_DIR="${{ github.workspace }}/packages/Microsoft.Web.WebView2/build/native"
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S native -B build/native -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-linux -DVCPKG_MANIFEST_DIR="${{ github.workspace }}" -DVCPKG_INSTALLED_DIR="${{ github.workspace }}/vcpkg_installed"
+      - name: Build
+        run: cmake --build build/native --config Release
+      - name: Test
+        run: ctest --test-dir build/native -C Release --output-on-failure
