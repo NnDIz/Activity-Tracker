@@ -378,14 +378,32 @@ struct ActivityWebViewHost::Impl {
         std::string id;
         try {
             if (!message.is_object()) throw std::invalid_argument("Сообщение должно быть JSON-объектом");
+            const std::set<std::string> allowedEnvelope{"version", "id", "type", "payload"};
+            for (auto it = message.begin(); it != message.end(); ++it)
+                if (allowedEnvelope.find(it.key()) == allowedEnvelope.end())
+                    throw std::invalid_argument("Сообщение содержит неизвестное поле");
             if (!message.contains("version") || !message.at("version").is_number_integer() || message.at("version") != 1)
                 throw std::invalid_argument("Версия протокола не поддерживается");
-            if (message.contains("id") && message.at("id").is_string()) id = message.at("id").get<std::string>();
-            const auto type = message.value("type", std::string{});
+            if (message.contains("id")) {
+                if (!message.at("id").is_string()) throw std::invalid_argument("Идентификатор запроса должен быть строкой");
+                id = message.at("id").get<std::string>();
+            }
+            if (!message.contains("type") || !message.at("type").is_string())
+                throw std::invalid_argument("Тип сообщения должен быть строкой");
+            const auto type = message.at("type").get<std::string>();
             const json payload = message.value("payload", json::object());
             if (!payload.is_object()) throw std::invalid_argument("Payload должен быть JSON-объектом");
+            const auto requirePayloadKeys = [&payload](std::initializer_list<const char*> allowed) {
+                for (auto it = payload.begin(); it != payload.end(); ++it) {
+                    const bool known = std::any_of(allowed.begin(), allowed.end(),
+                        [&it](const char* key) { return it.key() == key; });
+                    if (!known) throw std::invalid_argument("Payload содержит неизвестное поле");
+                }
+            };
 
             if (type == "ui.ready") {
+                requirePayloadKeys({});
+                if (!id.empty()) throw std::invalid_argument("ui.ready не должен содержать идентификатор запроса");
                 post(json{{"version", 1}, {"type", "host.ready"},
                           {"payload", {{"tracking", isTracking()}, {"faulted", trackingFaulted}, {"version", "0.1.0"}}}});
                 return;
@@ -393,9 +411,11 @@ struct ActivityWebViewHost::Impl {
             if (id.empty() || id.size() > 64 || !std::all_of(id.begin(), id.end(), [](unsigned char ch) { return std::isalnum(ch) || ch == '-' || ch == '_'; }))
                 throw std::invalid_argument("Некорректный идентификатор запроса");
             if (type == "stats.get") {
+                requirePayloadKeys({"period"});
                 const auto period = payload.value("period", std::string("today"));
                 reply(id, statistics(period));
             } else if (type == "tracking.pause" || type == "tracking.resume") {
+                requirePayloadKeys({});
                 if (trackingFaulted) throw std::runtime_error("Сбор остановлен после ошибки хранения. Перезапустите приложение.");
                 if (!tracker) throw std::runtime_error("Контроллер сбора активности недоступен");
                 const bool shouldPause = type == "tracking.pause";
@@ -405,6 +425,7 @@ struct ActivityWebViewHost::Impl {
                 reply(id, json{{"tracking", tracking}, {"version", "0.1.0"}});
                 post(json{{"version", 1}, {"type", "tracking.state"}, {"payload", {{"tracking", tracking}}}});
             } else if (type == "export.timeline" || type == "export.report") {
+                requirePayloadKeys({"period"});
                 const auto period = payload.value("period", std::string("today"));
                 if (period != "today" && period != "week" && period != "month")
                     throw std::invalid_argument("Недопустимый период экспорта");
