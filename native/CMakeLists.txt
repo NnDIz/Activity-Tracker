@@ -13,13 +13,13 @@ add_library(activity_core
 )
 target_include_directories(activity_core PUBLIC core)
 
+find_package(SQLite3 REQUIRED)
+target_link_libraries(activity_core PRIVATE SQLite::SQLite3)
+
 if(WIN32)
     target_sources(activity_core PRIVATE platform/windows/WindowsActivityCollector.cpp)
-    target_link_libraries(activity_core PRIVATE user32 winsqlite3)
+    target_link_libraries(activity_core PRIVATE user32)
     target_compile_definitions(activity_core PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-else()
-    find_package(SQLite3 REQUIRED)
-    target_link_libraries(activity_core PRIVATE SQLite::SQLite3)
 endif()
 
 add_executable(activity_core_tests
