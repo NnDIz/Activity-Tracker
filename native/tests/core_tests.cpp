@@ -1,10 +1,12 @@
 #include "../core/ActivityCore.hpp"
 #include "../core/Categorizer.hpp"
 #include "../core/CsvExporter.hpp"
+#include "../core/ActivityDatabase.hpp"
 
 #include <cassert>
 #include <chrono>
 #include <iostream>
+#include <filesystem>
 #include <stdexcept>
 #include <vector>
 
@@ -191,6 +193,45 @@ int main() {
         assert(activity::CsvExporter::escape("=cmd") == "'=cmd");
         assert(activity::CsvExporter::escape("  =cmd") == "  '=cmd");
         assert(activity::CsvExporter::escape("\t+SUM(A1)") == "\t'+SUM(A1)");
+    });
+
+    test("SQLite persistence, range query and retention", [] {
+        const auto path = std::filesystem::temp_directory_path() / "activity_tracker_native_core_test.sqlite";
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+        std::filesystem::remove(path.string() + "-wal", ec);
+        std::filesystem::remove(path.string() + "-shm", ec);
+        {
+            activity::ActivityDatabase db(path);
+            std::vector<Segment> batch{
+                Segment{at(0), at(3), State::Active, std::string("code"), std::string("editor")},
+                Segment{at(3), at(5), State::Idle, std::nullopt, std::nullopt}
+            };
+            db.appendBatch(batch);
+            assert(db.integrityCheck() == "ok");
+            auto loaded = db.load(at(1), at(4));
+            assert(loaded.size() == 2);
+            assert(loaded[0].processName == "code");
+            assert(loaded[1].state == State::Idle);
+
+            bool rejected = false;
+            try {
+                db.appendBatch({
+                    Segment{at(5), at(6), State::Active, std::string("code"), std::nullopt},
+                    Segment{at(8), at(8), State::Active, std::string("broken"), std::nullopt}
+                });
+            } catch (const std::invalid_argument&) {
+                rejected = true;
+            }
+            assert(rejected);
+            assert(db.load(at(0), at(10)).size() == 2); // transaction rolled back
+
+            assert(db.deleteBefore(at(3)) == 1);
+            assert(db.load(at(0), at(10)).size() == 1);
+        }
+        std::filesystem::remove(path, ec);
+        std::filesystem::remove(path.string() + "-wal", ec);
+        std::filesystem::remove(path.string() + "-shm", ec);
     });
 
     std::cout << passed << " native core tests passed\n";
