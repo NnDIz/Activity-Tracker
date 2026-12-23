@@ -371,7 +371,6 @@ struct ActivityWebViewHost::Impl {
         std::string id;
         try {
             if (!message.is_object()) throw std::invalid_argument("Сообщение должно быть JSON-объектом");
-            if (message.dump().size() > maxMessageBytes) throw std::invalid_argument("Сообщение превышает допустимый размер");
             if (!message.contains("version") || !message.at("version").is_number_integer() || message.at("version") != 1)
                 throw std::invalid_argument("Версия протокола не поддерживается");
             if (message.contains("id") && message.at("id").is_string()) id = message.at("id").get<std::string>();
@@ -384,7 +383,8 @@ struct ActivityWebViewHost::Impl {
                           {"payload", {{"tracking", isTracking()}, {"version", "0.1.0"}}}});
                 return;
             }
-            if (id.empty() || id.size() > 64) throw std::invalid_argument("Некорректный идентификатор запроса");
+            if (id.empty() || id.size() > 64 || !std::all_of(id.begin(), id.end(), [](unsigned char ch) { return std::isalnum(ch) || ch == '-' || ch == '_'; }))
+                throw std::invalid_argument("Некорректный идентификатор запроса");
             if (type == "stats.get") {
                 const auto period = payload.value("period", std::string("today"));
                 reply(id, statistics(period));
@@ -463,12 +463,26 @@ struct ActivityWebViewHost::Impl {
                     webview->add_WebMessageReceived(
                         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                             [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                                LPWSTR source = nullptr;
+                                if (FAILED(args->get_Source(&source)) || !source) return S_OK;
+                                const std::wstring origin(source);
+                                CoTaskMemFree(source);
+                                if (origin.rfind(L"https://appassets.local/", 0) != 0) return S_OK;
+
                                 LPWSTR raw = nullptr;
                                 if (FAILED(args->get_WebMessageAsJson(&raw)) || !raw) return S_OK;
                                 const std::string message = toUtf8(raw);
                                 CoTaskMemFree(raw);
+                                if (message.size() > maxMessageBytes) {
+                                    post(json{{"version", 1}, {"type", "host.error"},
+                                              {"payload", {{"message", "Сообщение превышает допустимый размер"}}}});
+                                    return S_OK;
+                                }
                                 try { handle(json::parse(message)); }
-                                catch (const std::exception&) { /* Invalid messages never reach native commands. */ }
+                                catch (const std::exception&) {
+                                    post(json{{"version", 1}, {"type", "host.error"},
+                                              {"payload", {{"message", "Не удалось разобрать сообщение интерфейса"}}}});
+                                }
                                 return S_OK;
                             }).Get(), &messageToken);
                     return webview->Navigate(L"https://appassets.local/index.html");
