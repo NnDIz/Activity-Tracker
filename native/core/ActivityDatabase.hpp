@@ -29,6 +29,8 @@ public:
     [[nodiscard]] std::optional<std::string> getSetting(const std::string& key) const;
     void setSetting(const std::string& key, const std::string& value);
     [[nodiscard]] std::string integrityCheck() const;
+    void backupTo(const std::filesystem::path& destination) const;
+    void restoreFrom(const std::filesystem::path& source);
 
 private:
     struct Impl;
