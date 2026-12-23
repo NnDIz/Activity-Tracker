@@ -7,8 +7,10 @@
 #endif
 #include "WebViewHost.hpp"
 #include "../core/ActivityDatabase.hpp"
-#include <WebView2.h>
+#include <windows.h>
+#include <unknwn.h>
 #include <wrl.h>
+#include <WebView2.h>
 #include <nlohmann/json.hpp>
 #include <windows.h>
 #include <algorithm>
