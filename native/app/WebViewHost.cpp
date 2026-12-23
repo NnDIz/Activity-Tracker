@@ -76,9 +76,10 @@ struct ActivityWebViewHost::Impl {
     EventRegistrationToken newWindowToken{};
     EventRegistrationToken permissionToken{};
     EventRegistrationToken messageToken{};
+    bool trackingFaulted{false};
     static constexpr std::size_t maxMessageBytes = 16 * 1024;
 
-    bool isTracking() const noexcept { return tracker && !tracker->isPaused(); }
+    bool isTracking() const noexcept { return tracker && !tracker->isPaused() && !trackingFaulted; }
 
     void post(const json& value) {
         if (!webview) return;
@@ -384,7 +385,7 @@ struct ActivityWebViewHost::Impl {
 
             if (type == "ui.ready") {
                 post(json{{"version", 1}, {"type", "host.ready"},
-                          {"payload", {{"tracking", isTracking()}, {"version", "0.1.0"}}}});
+                          {"payload", {{"tracking", isTracking()}, {"faulted", trackingFaulted}, {"version", "0.1.0"}}}});
                 return;
             }
             if (id.empty() || id.size() > 64 || !std::all_of(id.begin(), id.end(), [](unsigned char ch) { return std::isalnum(ch) || ch == '-' || ch == '_'; }))
@@ -393,6 +394,7 @@ struct ActivityWebViewHost::Impl {
                 const auto period = payload.value("period", std::string("today"));
                 reply(id, statistics(period));
             } else if (type == "tracking.pause" || type == "tracking.resume") {
+                if (trackingFaulted) throw std::runtime_error("Сбор остановлен после ошибки хранения. Перезапустите приложение.");
                 if (!tracker) throw std::runtime_error("Контроллер сбора активности недоступен");
                 const bool shouldPause = type == "tracking.pause";
                 if (shouldPause && !tracker->isPaused()) tracker->pause(activity::Clock::now());
@@ -556,6 +558,18 @@ void ActivityWebViewHost::resize(int width, int height) {
     if (!impl_->controller) return;
     RECT bounds{0, 0, width, height};
     impl_->controller->put_Bounds(bounds);
+}
+void ActivityWebViewHost::reportTrackingFailure(const std::wstring& message) {
+    impl_->trackingFaulted = true;
+    if (impl_->webview) {
+        const auto utf8 = toUtf8(message.c_str());
+        impl_->post(json{{"version", 1}, {"type", "host.error"},
+                         {"payload", {{"message", utf8.empty() ? "Сбор активности остановлен из-за ошибки." : utf8}}}});
+        impl_->post(json{{"version", 1}, {"type", "tracking.state"},
+                         {"payload", {{"tracking", false}, {"faulted", true}, {"version", "0.1.0"}}}});
+    } else {
+        impl_->showHostError(message.c_str());
+    }
 }
 void ActivityWebViewHost::shutdown() {
     if (impl_->webview) {
