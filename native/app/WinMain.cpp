@@ -90,6 +90,14 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             sampleActivity();
             ActivityWebViewHost::instance().initialize(hwnd, dataDirectory, g_tracker.get());
         } catch (const std::exception&) {
+            KillTimer(hwnd, kSamplerTimer);
+            if (g_sessionNotificationsRegistered) {
+                WTSUnRegisterSessionNotification(hwnd);
+                g_sessionNotificationsRegistered = false;
+            }
+            ActivityWebViewHost::instance().shutdown();
+            g_tracker.reset();
+            g_database.reset();
             MessageBoxW(hwnd, L"Не удалось инициализировать Activity Tracker. Проверьте доступ к локальному хранилищу и повторите запуск.", L"Activity Tracker", MB_ICONERROR | MB_OK);
             return -1;
         }
