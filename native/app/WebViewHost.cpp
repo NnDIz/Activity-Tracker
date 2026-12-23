@@ -125,7 +125,7 @@ struct ActivityWebViewHost::Impl {
         ActivityDatabase database(dataDirectory / L"activity.sqlite3");
         const auto segments = database.load(from, now);
         std::chrono::milliseconds active{0}, idle{0}, locked{0}, sleep{0}, productive{0};
-        std::map<std::string, std::chrono::milliseconds> appTimes;
+        std::map<std::string, std::pair<std::string, std::chrono::milliseconds>> appTimes;
         std::size_t activeSessions = 0;
         bool inActive = false;
         TimePoint lastActiveEnd{};
@@ -144,7 +144,9 @@ struct ActivityWebViewHost::Impl {
                 inActive = true;
                 lastActiveEnd = clippedEnd;
                 if (segment.processName && !segment.processName->empty()) {
-                    appTimes[*segment.processName] += duration;
+                    auto& appTotal = appTimes[Categorizer::normalize(*segment.processName)];
+                    if (appTotal.first.empty()) appTotal.first = *segment.processName;
+                    appTotal.second += duration;
                     const auto category = categorizer.categorize(segment.processName, segment.title);
                     if (category == Categories::Work || category == Categories::Study || category == Categories::Programming)
                         productive += duration;
@@ -174,7 +176,9 @@ struct ActivityWebViewHost::Impl {
         const auto average = activeSessions
             ? active / static_cast<std::int64_t>(activeSessions)
             : std::chrono::milliseconds{0};
-        std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked(appTimes.begin(), appTimes.end());
+        std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked;
+        ranked.reserve(appTimes.size());
+        for (const auto& entry : appTimes) ranked.emplace_back(entry.second.first, entry.second.second);
         std::sort(ranked.begin(), ranked.end(), [](const auto& left, const auto& right) {
             return left.second > right.second;
         });
@@ -335,16 +339,22 @@ struct ActivityWebViewHost::Impl {
             }
         } else {
             Categorizer categorizer;
-            std::map<std::string, std::chrono::milliseconds> totals;
+            std::map<std::string, std::pair<std::string, std::chrono::milliseconds>> totals;
             for (const auto& segment : segments) {
                 if (segment.state != State::Active || !segment.processName || segment.processName->empty()) continue;
                 const auto clippedStart = std::max(segment.start, from);
                 const auto clippedEnd = std::min(segment.end, now);
                 if (clippedEnd > clippedStart)
-                    totals[*segment.processName] += std::chrono::duration_cast<std::chrono::milliseconds>(clippedEnd - clippedStart);
+                {
+                    auto& total = totals[Categorizer::normalize(*segment.processName)];
+                    if (total.first.empty()) total.first = *segment.processName;
+                    total.second += std::chrono::duration_cast<std::chrono::milliseconds>(clippedEnd - clippedStart);
+                }
             }
             writeRow({"Приложение", "Категория", "Активное время, сек"});
-            std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked(totals.begin(), totals.end());
+            std::vector<std::pair<std::string, std::chrono::milliseconds>> ranked;
+            ranked.reserve(totals.size());
+            for (const auto& entry : totals) ranked.emplace_back(entry.second.first, entry.second.second);
             std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
             for (const auto& item : ranked) {
                 const auto category = categorizer.categorize(std::optional<std::string>(item.first), std::nullopt);
