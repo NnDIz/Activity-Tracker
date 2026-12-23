@@ -6,7 +6,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
-find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(activity_core
     core/ActivityCore.cpp
@@ -18,6 +17,7 @@ target_include_directories(activity_core PUBLIC core)
 target_link_libraries(activity_core PUBLIC unofficial::sqlite3::sqlite3)
 
 if(WIN32)
+    find_package(nlohmann_json CONFIG REQUIRED)
     target_sources(activity_core PRIVATE platform/windows/WindowsActivityCollector.cpp)
     target_link_libraries(activity_core PRIVATE user32)
     target_compile_definitions(activity_core PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
