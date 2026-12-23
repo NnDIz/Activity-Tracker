@@ -11,6 +11,7 @@
 #include "../core/Analytics.hpp"
 #include "../core/CsvExporter.hpp"
 #include <windows.h>
+#include <shlobj.h>
 #include <unknwn.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -59,6 +60,34 @@ std::wstring toWide(const std::string& value) {
     std::wstring result(static_cast<std::size_t>(count), L'\0');
     if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), result.data(), count) != count) return {};
     return result;
+}
+bool autoStartEnabled() {
+    HKEY key{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) return false;
+    DWORD type=0, bytes=0;
+    const auto status=RegQueryValueExW(key,L"ActivityTracker",nullptr,&type,nullptr,&bytes);
+    RegCloseKey(key);
+    return status==ERROR_SUCCESS && type==REG_SZ && bytes>sizeof(wchar_t);
+}
+void setAutoStart(bool enabled) {
+    constexpr wchar_t subkey[]=L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    HKEY key{};
+    auto status=RegCreateKeyExW(HKEY_CURRENT_USER,subkey,0,nullptr,0,KEY_SET_VALUE,nullptr,&key,nullptr);
+    if(status!=ERROR_SUCCESS) throw std::runtime_error("Не удалось открыть настройки автозапуска Windows");
+    if(!enabled) {
+        status=RegDeleteValueW(key,L"ActivityTracker");
+        RegCloseKey(key);
+        if(status!=ERROR_SUCCESS && status!=ERROR_FILE_NOT_FOUND) throw std::runtime_error("Не удалось отключить автозапуск Windows");
+        return;
+    }
+    std::vector<wchar_t> path(32768);
+    const DWORD length=GetModuleFileNameW(nullptr,path.data(),static_cast<DWORD>(path.size()));
+    if(length==0 || length>=path.size()) { RegCloseKey(key); throw std::runtime_error("Не удалось определить путь приложения для автозапуска"); }
+    std::wstring command=L"\\\""+std::wstring(path.data(),length)+L"\\\" --minimized";
+    status=RegSetValueExW(key,L"ActivityTracker",0,REG_SZ,reinterpret_cast<const BYTE*>(command.c_str()),
+        static_cast<DWORD>((command.size()+1)*sizeof(wchar_t)));
+    RegCloseKey(key);
+    if(status!=ERROR_SUCCESS) throw std::runtime_error("Не удалось сохранить автозапуск Windows");
 }
 std::string durationLabel(std::chrono::milliseconds duration) {
     const auto total = std::max<std::int64_t>(0, duration.count()) / 60000;
@@ -514,9 +543,9 @@ struct ActivityWebViewHost::Impl {
                 const auto manual = json::parse(database.getSetting("manualCategories").value_or("{}"));
                 if (!excluded.is_array() || !manual.is_object()) throw std::runtime_error("Повреждены настройки приложений");
                 reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()},
-                    {"excludedProcesses", excluded}, {"manualCategories", manual}});
+                    {"excludedProcesses", excluded}, {"manualCategories", manual}, {"autoStart", autoStartEnabled()}});
             } else if (type == "settings.update") {
-                requirePayloadKeys({"retentionDays", "excludedProcesses", "manualCategories"});
+                requirePayloadKeys({"retentionDays", "excludedProcesses", "manualCategories", "autoStart"});
                 activity::ActivityDatabase database(dataDirectory / L"activity.sqlite3");
                 int days = 365;
                 if (payload.contains("retentionDays")) {
@@ -530,7 +559,7 @@ struct ActivityWebViewHost::Impl {
                     try { days = std::stoi(database.getSetting("retentionDays").value_or("365")); }
                     catch (...) { throw std::runtime_error("Некорректный срок хранения данных"); }
                 }
-                if (payload.contains("excludedProcesses")) {
+                if (payload.contains("autoStart")) {\n                    if (!payload["autoStart"].is_boolean()) throw std::invalid_argument("Автозапуск должен быть логическим значением");\n                    setAutoStart(payload["autoStart"].get<bool>());\n                }\n                if (payload.contains("excludedProcesses")) {
                     const auto& values = payload["excludedProcesses"];
                     if (!values.is_array() || values.size() > 200) throw std::invalid_argument("Список исключений должен содержать не более 200 приложений");
                     std::set<std::string> unique;
@@ -566,7 +595,7 @@ struct ActivityWebViewHost::Impl {
                 const auto excluded = json::parse(database.getSetting("excludedProcesses").value_or("[]"));
                 const auto manual = json::parse(database.getSetting("manualCategories").value_or("{}"));
                 reply(id, json{{"retentionDays", days}, {"storedSegments", database.segmentCount()},
-                    {"excludedProcesses", excluded}, {"manualCategories", manual}});
+                    {"excludedProcesses", excluded}, {"manualCategories", manual}, {"autoStart", autoStartEnabled()}});
             } else if (type == "history.clear") {
                 requirePayloadKeys({});
                 if (tracker) tracker->flush(activity::Clock::now());
