@@ -2,6 +2,8 @@
 
 #include <sqlite3.h>
 
+#include <filesystem>
+
 #include <chrono>
 #include <stdexcept>
 #include <string>
@@ -79,8 +81,10 @@ void bindText(sqlite3* db, sqlite3_stmt* stmt, int index, const std::optional<st
 
 struct ActivityDatabase::Impl {
     sqlite3* db{nullptr};
+    std::filesystem::path filePath;
 
-    explicit Impl(const std::filesystem::path& filePath) {
+    explicit Impl(const std::filesystem::path& path) : filePath(path) {
+        const auto& filePath = path;
         std::filesystem::create_directories(filePath.parent_path().empty()
             ? std::filesystem::current_path() : filePath.parent_path());
         const auto nativePath = filePath.u8string();
@@ -278,6 +282,117 @@ std::string ActivityDatabase::integrityCheck() const {
     if (rc != SQLITE_ROW) fail(impl_->db, "database integrity check", rc);
     const auto* result = sqlite3_column_text(statement.get(), 0);
     return result ? reinterpret_cast<const char*>(result) : std::string{};
+}
+
+
+namespace {
+void runBackup(sqlite3* destination, sqlite3* source) {
+    sqlite3_backup* backup = sqlite3_backup_init(destination, "main", source, "main");
+    if (!backup) fail(destination, "initialize SQLite backup", sqlite3_errcode(destination));
+    int rc = SQLITE_OK;
+    do {
+        rc = sqlite3_backup_step(backup, -1);
+        if (rc == SQLITE_BUSY || rc == SQLITE_LOCKED) sqlite3_sleep(25);
+    } while (rc == SQLITE_OK || rc == SQLITE_BUSY || rc == SQLITE_LOCKED);
+    const int finishRc = sqlite3_backup_finish(backup);
+    if (rc != SQLITE_DONE) fail(destination, "copy SQLite database", rc);
+    if (finishRc != SQLITE_OK) fail(destination, "finish SQLite backup", finishRc);
+}
+
+void validateBackupSource(sqlite3* source) {
+    int version = 0;
+    {
+        Statement statement(source, "PRAGMA user_version;");
+        const int rc = sqlite3_step(statement.get());
+        if (rc != SQLITE_ROW) fail(source, "read backup schema version", rc);
+        version = sqlite3_column_int(statement.get(), 0);
+    }
+    if (version < 2 || version > 2)
+        throw std::runtime_error("Резервная копия создана в несовместимой версии базы данных");
+    {
+        Statement statement(source, "PRAGMA integrity_check;");
+        const int rc = sqlite3_step(statement.get());
+        if (rc != SQLITE_ROW) fail(source, "check backup integrity", rc);
+        const auto* result = sqlite3_column_text(statement.get(), 0);
+        if (!result || std::string(reinterpret_cast<const char*>(result)) != "ok")
+            throw std::runtime_error("Резервная копия повреждена: проверка целостности не пройдена");
+    }
+    {
+        Statement statement(source,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('activity_segments','app_settings');");
+        const int rc = sqlite3_step(statement.get());
+        if (rc != SQLITE_ROW || sqlite3_column_int(statement.get(), 0) != 2)
+            throw std::runtime_error("В файле отсутствует структура базы Activity Tracker");
+    }
+}
+} // namespace
+
+void ActivityDatabase::backupTo(const std::filesystem::path& destination) const {
+    if (destination.empty()) throw std::invalid_argument("Не задан путь резервной копии");
+    const auto sourcePath = std::filesystem::absolute(impl_->filePath).lexically_normal();
+    const auto destinationPath = std::filesystem::absolute(destination).lexically_normal();
+    if (sourcePath == destinationPath)
+        throw std::invalid_argument("Нельзя сохранить резервную копию поверх рабочей базы данных");
+
+    sqlite3* output = nullptr;
+    const auto nativePath = destinationPath.u8string();
+    const int openRc = sqlite3_open_v2(nativePath.c_str(), &output,
+        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
+    if (openRc != SQLITE_OK) {
+        const std::string detail = output ? sqlite3_errmsg(output) : "unable to allocate SQLite handle";
+        if (output) sqlite3_close(output);
+        throw std::runtime_error("Не удалось создать файл резервной копии: " + detail);
+    }
+    try {
+        const int timeoutRc = sqlite3_busy_timeout(output, 5000);
+        if (timeoutRc != SQLITE_OK) fail(output, "set backup busy timeout", timeoutRc);
+        runBackup(output, impl_->db);
+        sqlite3* verify = nullptr;
+        const int verifyRc = sqlite3_open_v2(nativePath.c_str(), &verify, SQLITE_OPEN_READONLY, nullptr);
+        if (verifyRc != SQLITE_OK) {
+            const std::string detail = verify ? sqlite3_errmsg(verify) : "unable to allocate SQLite handle";
+            if (verify) sqlite3_close(verify);
+            throw std::runtime_error("Не удалось проверить резервную копию: " + detail);
+        }
+        try { validateBackupSource(verify); }
+        catch (...) { sqlite3_close(verify); throw; }
+        sqlite3_close(verify);
+    } catch (...) {
+        sqlite3_close(output);
+        throw;
+    }
+    const int closeRc = sqlite3_close(output);
+    if (closeRc != SQLITE_OK) fail(output, "close backup database", closeRc);
+}
+
+void ActivityDatabase::restoreFrom(const std::filesystem::path& sourcePathValue) {
+    if (sourcePathValue.empty()) throw std::invalid_argument("Не выбран файл резервной копии");
+    const auto sourcePath = std::filesystem::absolute(sourcePathValue).lexically_normal();
+    const auto destinationPath = std::filesystem::absolute(impl_->filePath).lexically_normal();
+    if (sourcePath == destinationPath)
+        throw std::invalid_argument("Выбранная резервная копия совпадает с рабочей базой данных");
+
+    sqlite3* source = nullptr;
+    const auto nativePath = sourcePath.u8string();
+    const int openRc = sqlite3_open_v2(nativePath.c_str(), &source,
+        SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nullptr);
+    if (openRc != SQLITE_OK) {
+        const std::string detail = source ? sqlite3_errmsg(source) : "unable to allocate SQLite handle";
+        if (source) sqlite3_close(source);
+        throw std::runtime_error("Не удалось открыть резервную копию: " + detail);
+    }
+    try {
+        const int timeoutRc = sqlite3_busy_timeout(source, 5000);
+        if (timeoutRc != SQLITE_OK) fail(source, "set restore busy timeout", timeoutRc);
+        validateBackupSource(source);
+        runBackup(impl_->db, source);
+        execute(impl_->db, "PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch (...) {
+        sqlite3_close(source);
+        throw;
+    }
+    const int closeRc = sqlite3_close(source);
+    if (closeRc != SQLITE_OK) fail(source, "close restore source", closeRc);
 }
 
 } // namespace activity
